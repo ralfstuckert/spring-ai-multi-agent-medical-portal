@@ -1,0 +1,53 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: orchestrator-service
+  datasource:
+    url: ${ORCHESTRATOR_DB_URL:jdbc:postgresql://localhost:5432/multiagent}
+    username: ${ORCHESTRATOR_DB_USERNAME:multiagent}
+    password: ${ORCHESTRATOR_DB_PASSWORD:multiagent}
+  flyway:
+    create-schemas: true
+    default-schema: orchestrator
+    locations: classpath:db/migration
+    schemas: orchestrator
+  ai:
+    openai-sdk:
+      api-key: ${OPENAI_API_KEY:disabled}
+      chat:
+        options:
+          model: gpt-5-mini
+    mcp:
+      server:
+        name: orchestrator-mcp-server
+        version: 0.1.0
+        protocol: STREAMABLE
+        instructions: Provide access to a medical services portal for patient conversations, appointment coordination, and conversation status management.
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
+        streamable-http:
+          mcp-endpoint: /mcp
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  orchestrator:
+    agent-base-urls:
+      - http://localhost:8081
+      - http://localhost:8082
+    mcp-allowed-origin-patterns:
+      - https://chatgpt.com
+      - https://*.chatgpt.com
+      - https://chat.openai.com
+      - https://platform.openai.com
+      - https://*.openai.com
+      - http://localhost:*
+      - http://127.0.0.1:*

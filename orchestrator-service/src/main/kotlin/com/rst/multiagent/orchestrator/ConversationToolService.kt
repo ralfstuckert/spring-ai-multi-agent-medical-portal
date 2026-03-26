@@ -1,0 +1,181 @@
+package com.rst.multiagent.orchestrator
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.rst.multiagent.shared.ConversationChannel
+import com.rst.multiagent.shared.ConversationSnapshot
+import com.rst.multiagent.shared.ConversationStepResult
+import com.rst.multiagent.shared.McpSchemaSupport
+import io.modelcontextprotocol.server.McpServerFeatures
+import io.modelcontextprotocol.server.McpSyncServerExchange
+import io.modelcontextprotocol.spec.McpSchema
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.stereotype.Component
+
+@Component
+class ConversationToolService(
+    private val orchestratorService: ConversationOrchestratorService,
+) {
+
+    fun conversation_step(conversationId: String?, userMessage: String): ConversationStepResult =
+        orchestratorService.step(conversationId, userMessage, ConversationChannel.MCP)
+
+    fun get_conversation_state(conversationId: String): ConversationSnapshot =
+        orchestratorService.getConversation(conversationId)
+
+    fun cancel_conversation(conversationId: String): ConversationSnapshot =
+        orchestratorService.cancelConversation(conversationId)
+}
+
+@Configuration
+class McpToolConfiguration {
+    private val objectMapper = jacksonObjectMapper()
+    private val portalName = "medical services portal"
+
+    @Bean
+    fun conversationMcpTools(
+        toolService: ConversationToolService,
+    ): List<McpServerFeatures.SyncToolSpecification> = listOf(
+        syncTool(
+            tool = tool(
+                name = "conversation_step",
+                title = "Conversation Step",
+                description = "Start or continue a conversation with the $portalName. Use this when the user sends a new message.",
+                properties = mapOf(
+                    "conversationId" to nullableStringProperty(
+                        "Optional existing conversation id in the $portalName. Leave null to start a new conversation.",
+                    ),
+                    "userMessage" to stringProperty("Latest user or patient message for the $portalName to process."),
+                ),
+                required = listOf("userMessage"),
+                annotations = McpSchema.ToolAnnotations(
+                    "Conversation Step",
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                ),
+            ),
+            objectMapper = objectMapper,
+        ) { args ->
+            toolService.conversation_step(
+                conversationId = optionalStringArg(args, "conversationId"),
+                userMessage = requiredStringArg(args, "userMessage"),
+            )
+        },
+        syncTool(
+            tool = tool(
+                name = "get_conversation_state",
+                title = "Get Conversation State",
+                description = "Fetch the current state of an existing conversation in the $portalName. Use this when you only need to read status and history.",
+                properties = mapOf(
+                    "conversationId" to stringProperty("Conversation id in the $portalName to inspect."),
+                ),
+                required = listOf("conversationId"),
+                outputSchema = McpSchemaSupport.conversationSnapshotSchema(),
+                annotations = McpSchema.ToolAnnotations(
+                    "Get Conversation State",
+                    true,
+                    false,
+                    true,
+                    false,
+                    false,
+                ),
+            ),
+            objectMapper = objectMapper,
+        ) { args ->
+            toolService.get_conversation_state(
+                conversationId = requiredStringArg(args, "conversationId"),
+            )
+        },
+        syncTool(
+            tool = tool(
+                name = "cancel_conversation",
+                title = "Cancel Conversation",
+                description = "Cancel an active conversation in the $portalName and stop further orchestration for it. Use this when the user explicitly wants to stop the workflow.",
+                properties = mapOf(
+                    "conversationId" to stringProperty("Conversation id in the $portalName to cancel."),
+                ),
+                required = listOf("conversationId"),
+                annotations = McpSchema.ToolAnnotations(
+                    "Cancel Conversation",
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                ),
+            ),
+            objectMapper = objectMapper,
+        ) { args ->
+            toolService.cancel_conversation(
+                conversationId = requiredStringArg(args, "conversationId"),
+            )
+        },
+    )
+
+    private fun syncTool(
+        tool: McpSchema.Tool,
+        objectMapper: ObjectMapper,
+        handler: (Map<String, Any?>) -> Any,
+    ): McpServerFeatures.SyncToolSpecification =
+        McpServerFeatures.SyncToolSpecification.builder()
+            .tool(tool)
+            .callHandler { _: McpSyncServerExchange, request: McpSchema.CallToolRequest ->
+                runCatching {
+                    val result = handler(request.arguments())
+                    callToolResult(objectMapper, result)
+                }.getOrElse { exception ->
+                    McpSchema.CallToolResult(exception.message ?: "Tool execution failed.", true)
+                }
+            }
+            .build()
+
+    private fun tool(
+        name: String,
+        title: String,
+        description: String,
+        properties: Map<String, Any>,
+        required: List<String>,
+        outputSchema: Map<String, Any>? = null,
+        annotations: McpSchema.ToolAnnotations,
+    ): McpSchema.Tool =
+        McpSchema.Tool.builder()
+            .name(name)
+            .title(title)
+            .description(description)
+            .inputSchema(McpSchema.JsonSchema("object", properties, required, false, null, null))
+            .apply { outputSchema?.let(::outputSchema) }
+            .annotations(annotations)
+            .build()
+
+    private fun stringProperty(description: String): Map<String, Any> = mapOf(
+        "type" to "string",
+        "description" to description,
+    )
+
+    private fun nullableStringProperty(description: String): Map<String, Any> = mapOf(
+        "type" to listOf("string", "null"),
+        "description" to description,
+    )
+
+    private fun requiredStringArg(arguments: Map<String, Any?>, name: String): String =
+        (arguments[name] as? String)?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("Missing required argument '$name'.")
+
+    private fun optionalStringArg(arguments: Map<String, Any?>, name: String): String? =
+        (arguments[name] as? String)?.takeIf { it.isNotBlank() }
+
+    private fun callToolResult(objectMapper: ObjectMapper, result: Any): McpSchema.CallToolResult {
+        val json = objectMapper.writeValueAsString(result)
+        val structuredContent = objectMapper.readValue(json, Any::class.java)
+        return McpSchema.CallToolResult(
+            listOf(McpSchema.TextContent(json)),
+            false,
+            structuredContent,
+            null,
+        )
+    }
+}

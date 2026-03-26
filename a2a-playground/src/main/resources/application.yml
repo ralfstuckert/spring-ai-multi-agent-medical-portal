@@ -1,0 +1,4 @@
+spring:
+  application:
+    name: a2a-playground
+

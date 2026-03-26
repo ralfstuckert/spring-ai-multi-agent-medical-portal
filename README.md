@@ -1,0 +1,298 @@
+# Spring AI Multi-Agent Demo
+
+Dieses Repository implementiert aktuell ein medizinisches Service-Portal als Maven-Monorepo in Kotlin. Der einzige öffentliche Einstieg ist der `orchestrator-service`, der Patientendialoge über REST, SSE und MCP entgegennimmt und per A2A an zwei Fachagenten delegiert:
+
+- `dentist-agent-service`
+- `ophthalmologist-agent-service`
+
+Jeder Fachagent aggregiert zwei provider-spezifische MCP-Server, normalisiert die Suchergebnisse in eine gemeinsame Auswahlliste und bucht anschließend gezielt beim gewählten Provider.
+
+```mermaid
+flowchart LR
+    Patient["Patient<br/>REST / SSE / MCP"] --> Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]
+    ChatGPT["ChatGPT / Developer Mode"] <--> |MCP| Portal
+
+    Portal -->|A2A HTTP+JSON| DentistAgent["dentist-agent-service<br/>A2A server<br/>provider aggregation"]
+    Portal -->|A2A HTTP+JSON| OphAgent["ophthalmologist-agent-service<br/>A2A server<br/>provider aggregation"]
+
+    subgraph Dentists["Dentist providers"]
+        DentistAgent -->|MCP| DentistA["dentist-provider-a-mcp-mock"]
+        DentistAgent -->|MCP| DentistB["dentist-provider-b-mcp-mock"]
+    end
+
+    subgraph Ophthalmologists["Ophthalmologist providers"]
+        OphAgent -->|MCP| OphA["ophthalmologist-provider-a-mcp-mock"]
+        OphAgent -->|MCP| OphB["ophthalmologist-provider-b-mcp-mock"]
+    end
+
+    Playground["A2A Playground<br/>CLI / Web Dev Tool"] --> DentistAgent
+    Playground --> OphAgent
+
+    Portal --> PgOrch[("Postgres schema orchestrator")]
+    DentistAgent --> PgDent[("Postgres schema dentist")]
+    OphAgent --> PgOph[("Postgres schema ophthalmologist")]
+```
+
+Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-plan.md](/Users/rst/git/rst-spring-ai-multi-agent/docs/medical-services-portal-architecture-plan.md) beschrieben. Die Mermaid-Quelle liegt in [docs/medical-portal-architecture.mmd](/Users/rst/git/rst-spring-ai-multi-agent/docs/medical-portal-architecture.mmd). Die älteren Architekturpläne bleiben bewusst als historische Referenz erhalten.
+
+## Überblick
+
+- Der Orchestrator exponiert REST, SSE und MCP und beschreibt sich am MCP-Rand generisch als medizinisches Service-Portal.
+- Routing und Delegation erfolgen über A2A-Agent-Cards der verfügbaren Fachagenten.
+- Der Dentist-Agent arbeitet gegen zwei Zahnarzt-Provider-MCP-Server.
+- Der Ophthalmologist-Agent arbeitet gegen zwei Augenarzt-Provider-MCP-Server.
+- Provider-Metadaten wie `providerId` und `providerName` bleiben von der Suche bis zur Buchungsbestätigung erhalten.
+- Orchestrator, Dentist-Agent und Ophthalmologist-Agent persistieren ihren Zustand jeweils in einem eigenen Postgres-Schema.
+- Tests verwenden H2 im PostgreSQL-Kompatibilitätsmodus und fahren dieselben Flyway-Migrationen.
+- Java bleibt auf 25, Kotlin kompiliert mit JVM-Target 24.
+
+## Module
+
+- `shared-kernel`: gemeinsame DTOs, Workflow-Modelle, A2A-Adapter und MCP-Schemata
+- `orchestrator-service`: REST/SSE/MCP-Einstieg, LLM-gestütztes Routing und Delegation an Fachagenten
+- `dentist-agent-service`: A2A-Fachagent für Zahnarzttermine mit Provider-Aggregation
+- `ophthalmologist-agent-service`: A2A-Fachagent für Augenarzttermine mit Provider-Aggregation
+- `dentist-provider-a-mcp-mock`: deterministischer Zahnarzt-Provider A
+- `dentist-provider-b-mcp-mock`: deterministischer Zahnarzt-Provider B
+- `ophthalmologist-provider-a-mcp-mock`: deterministischer Augenarzt-Provider A
+- `ophthalmologist-provider-b-mcp-mock`: deterministischer Augenarzt-Provider B
+- `a2a-playground`: kleine CLI/Web-Hilfe für direkte A2A-Dialogtests ohne Orchestrator
+
+## Ports
+
+- `orchestrator-service`: `8080`
+- `dentist-agent-service`: `8081`
+- `ophthalmologist-agent-service`: `8082`
+- `dentist-provider-a-mcp-mock`: `8093`
+- `dentist-provider-b-mcp-mock`: `8094`
+- `ophthalmologist-provider-a-mcp-mock`: `8095`
+- `ophthalmologist-provider-b-mcp-mock`: `8096`
+
+## Build und Tests
+
+Kompletter Build:
+
+```bash
+mvn clean test
+```
+
+Gezielte Tests:
+
+```bash
+mvn -pl orchestrator-service -am -Dtest=ConversationControllerIntegrationTest test
+mvn -pl dentist-agent-service -am -Dtest=DentistAgentContractTest test
+mvn -pl ophthalmologist-agent-service -am -Dtest=OphthalmologistAgentContractTest test
+mvn -pl dentist-provider-a-mcp-mock -am -Dtest=DentistMcpMockIntegrationTest test
+mvn -pl dentist-provider-b-mcp-mock -am -Dtest=DentistMcpMockIntegrationTest test
+mvn -pl ophthalmologist-provider-a-mcp-mock -am -Dtest=EyeMcpMockIntegrationTest test
+mvn -pl ophthalmologist-provider-b-mcp-mock -am -Dtest=EyeMcpMockIntegrationTest test
+```
+
+## Lokale Voraussetzungen
+
+Für lokale End-to-End-Läufe wird Postgres über [compose.yaml](/Users/rst/git/rst-spring-ai-multi-agent/compose.yaml) gestartet:
+
+```bash
+docker compose up -d postgres
+```
+
+Standardwerte:
+
+- Datenbank: `multiagent`
+- Benutzer: `multiagent`
+- Passwort: `multiagent`
+- Host: `localhost:5432`
+
+Die persistierenden Services verwenden standardmäßig:
+
+- `ORCHESTRATOR_DB_URL`
+- `DENTIST_DB_URL`
+- `OPHTHALMOLOGIST_DB_URL`
+- die jeweiligen `*_DB_USERNAME`- und `*_DB_PASSWORD`-Varianten
+
+Für echte Orchestrator-Routing-Entscheidungen wird zusätzlich ein `OPENAI_API_KEY` benötigt.
+
+## Lokaler Start
+
+```bash
+docker compose up -d postgres
+export OPENAI_API_KEY=<dein-key>
+mvn -pl dentist-provider-a-mcp-mock spring-boot:run
+mvn -pl dentist-provider-b-mcp-mock spring-boot:run
+mvn -pl ophthalmologist-provider-a-mcp-mock spring-boot:run
+mvn -pl ophthalmologist-provider-b-mcp-mock spring-boot:run
+mvn -pl dentist-agent-service spring-boot:run
+mvn -pl ophthalmologist-agent-service spring-boot:run
+mvn -pl orchestrator-service spring-boot:run
+```
+
+Der Orchestrator entdeckt die Fachagenten über `app.orchestrator.agent-base-urls`. Der MCP-Rand akzeptiert standardmäßig ChatGPT/OpenAI-Origins sowie lokale Origins.
+
+## Smoke-Test
+
+```bash
+bash scripts/smoke-test.sh
+```
+
+Der Smoke-Test startet bei Bedarf Postgres, fährt alle aktiven Services hoch, prüft die Agent-Cards und MCP-Tools und läuft zwei End-to-End-Flows durch den Orchestrator:
+
+- Zahnarzt
+- Augenarzt
+
+Dafür muss `OPENAI_API_KEY` gesetzt sein.
+
+## Orchestrator lokal testen
+
+REST-Conversation anlegen:
+
+```bash
+curl -sS -X POST http://localhost:8080/api/conversations
+```
+
+Zahnarzt-Flow starten:
+
+```bash
+curl -sS -X POST http://localhost:8080/api/conversations/<conversation-id>/messages \
+  -H 'Content-Type: application/json' \
+  -d '{"userMessage":"Ich brauche morgen einen Zahnarzttermin in Berlin"}'
+```
+
+Augenarzt-Flow starten:
+
+```bash
+curl -sS -X POST http://localhost:8080/api/conversations/<conversation-id>/messages \
+  -H 'Content-Type: application/json' \
+  -d '{"userMessage":"Ich brauche morgen einen Augenarzttermin in Berlin"}'
+```
+
+SSE-Stream öffnen:
+
+```bash
+curl -N http://localhost:8080/api/conversations/<conversation-id>/events
+```
+
+## Orchestrator über MCP ansprechen
+
+Der MCP-Endpunkt des Portals liegt unter `http://localhost:8080/mcp`. Für lokale Tests ist [scripts/mcp-curl-demo.sh](/Users/rst/git/rst-spring-ai-multi-agent/scripts/mcp-curl-demo.sh) der einfachste Einstieg.
+
+Der Orchestrator-MCP-Server kann außerdem direkt in MCP-Clients eingebunden werden, zum Beispiel lokal mit `mcpjam` gegen `http://localhost:8080/mcp`.
+Für ChatGPT kann derselbe Endpoint über einen öffentlichen HTTPS-Tunnel, zum Beispiel einen `grok-tunnel`, freigegeben und dann im Developer Mode mit der öffentlichen URL `https://<dein-tunnel-host>/mcp` hinterlegt werden.
+
+Verfügbare Portal-Tools:
+
+- `conversation_step`
+- `get_conversation_state`
+- `cancel_conversation`
+
+Beispiele:
+
+```bash
+bash scripts/mcp-curl-demo.sh list-tools
+
+bash scripts/mcp-curl-demo.sh step \
+  --message "Ich brauche morgen einen Zahnarzttermin in Berlin"
+
+bash scripts/mcp-curl-demo.sh state \
+  --conversation-id <conversation-id>
+
+bash scripts/mcp-curl-demo.sh cancel \
+  --conversation-id <conversation-id>
+
+bash scripts/mcp-curl-demo.sh preflight
+```
+
+Für manuelle JSON-RPC-Tests gilt weiterhin der Ablauf:
+
+1. `initialize`
+2. `notifications/initialized`
+3. `tools/list` oder `tools/call`
+
+## Provider-MCP-Server direkt ansprechen
+
+Die Provider-Mocks exponieren Streamable HTTP MCP unter `/mcp`:
+
+- Dentist Provider A: `http://localhost:8093/mcp`
+- Dentist Provider B: `http://localhost:8094/mcp`
+- Ophthalmologist Provider A: `http://localhost:8095/mcp`
+- Ophthalmologist Provider B: `http://localhost:8096/mcp`
+
+Tool-Verträge:
+
+- Zahnarzt: `search_dentist_appointments`, `book_dentist_appointment`
+- Augenarzt: `search_ophthalmologist_appointments`, `book_ophthalmologist_appointment`
+
+Beispiele:
+
+```bash
+bash scripts/mcp-curl-demo.sh --origin http://localhost --url http://localhost:8093/mcp list-tools
+
+bash scripts/mcp-curl-demo.sh \
+  --origin http://localhost \
+  --url http://localhost:8093/mcp \
+  call-tool \
+  --tool search_dentist_appointments \
+  --arguments-json '{"city":"Berlin","appointmentDate":"2026-03-26"}'
+
+bash scripts/mcp-curl-demo.sh \
+  --origin http://localhost \
+  --url http://localhost:8095/mcp \
+  call-tool \
+  --tool search_ophthalmologist_appointments \
+  --arguments-json '{"city":"Berlin","appointmentDate":"2026-03-26"}'
+```
+
+## Fachagenten direkt ansprechen
+
+Beide Fachagenten liefern eine Agent-Card unter `/.well-known/agent-card.json` und akzeptieren `POST /v1/message:send`.
+
+Für direkte A2A-Checks eignet sich [scripts/a2a-curl-demo.sh](/Users/rst/git/rst-spring-ai-multi-agent/scripts/a2a-curl-demo.sh):
+
+```bash
+bash scripts/a2a-curl-demo.sh dentist-card
+bash scripts/a2a-curl-demo.sh ophthalmologist-card
+
+bash scripts/a2a-curl-demo.sh dentist \
+  --message "Morgen Zahnarzt in Berlin"
+
+bash scripts/a2a-curl-demo.sh ophthalmologist \
+  --message "Morgen Augenarzt in Berlin"
+
+bash scripts/a2a-curl-demo.sh send \
+  --url http://localhost:8081 \
+  --message "Morgen Zahnarzt in Hamburg"
+```
+
+## A2A Playground
+
+Für interaktive Direktaufrufe ohne manuelles Payload-Bauen:
+
+```bash
+mvn -pl a2a-playground spring-boot:run \
+  -Dspring-boot.run.arguments="--agent-url=http://localhost:8081 --message=Morgen Zahnarzt in Berlin"
+
+mvn -pl a2a-playground spring-boot:run \
+  -Dspring-boot.run.arguments="--agent-url=http://localhost:8082 --message=Morgen Augenarzt in Berlin"
+```
+
+## Demo-Skript für alles zusammen
+
+[scripts/demo-all.sh](/Users/rst/git/rst-spring-ai-multi-agent/scripts/demo-all.sh) bündelt die typischen manuellen Checks gegen Orchestrator, Fachagenten und Provider-MCP-Server.
+
+```bash
+bash scripts/demo-all.sh
+
+bash scripts/demo-all.sh --skip-backends
+
+bash scripts/demo-all.sh \
+  --mcp-message "Morgen Zahnarzt in Berlin" \
+  --dentist-message "Morgen Zahnarzt in Hamburg" \
+  --ophthalmologist-message "Morgen Augenarzt in München"
+```
+
+Das Skript prüft:
+
+- den Root-Endpoint des Orchestrators
+- den MCP-Preflight
+- `tools/list` und `conversation_step` des Orchestrators
+- beide Fachagenten direkt über A2A
+- alle vier Provider-MCP-Server direkt

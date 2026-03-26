@@ -1,0 +1,26 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: dentist-agent-service
+  datasource:
+    url: ${DENTIST_DB_URL:jdbc:postgresql://localhost:5432/multiagent}
+    username: ${DENTIST_DB_USERNAME:multiagent}
+    password: ${DENTIST_DB_PASSWORD:multiagent}
+  flyway:
+    create-schemas: true
+    default-schema: dentist
+    locations: classpath:db/migration
+    schemas: dentist
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  dentist:
+    provider-a-mcp-url: http://localhost:8093/mcp
+    provider-b-mcp-url: http://localhost:8094/mcp

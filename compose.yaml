@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: multiagent-postgres
+    environment:
+      POSTGRES_DB: multiagent
+      POSTGRES_USER: multiagent
+      POSTGRES_PASSWORD: multiagent
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U multiagent -d multiagent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+volumes:
+  postgres-data:

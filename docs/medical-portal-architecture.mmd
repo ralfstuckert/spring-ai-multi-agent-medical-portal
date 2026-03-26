@@ -1,0 +1,23 @@
+flowchart LR
+    Patient["Patient<br/>REST / SSE / MCP"] --> Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]
+    ChatGPT["ChatGPT / Developer Mode"] <--> |MCP| Portal
+
+    Portal -->|A2A HTTP+JSON| DentistAgent["dentist-agent-service<br/>A2A server<br/>provider aggregation"]
+    Portal -->|A2A HTTP+JSON| OphAgent["ophthalmologist-agent-service<br/>A2A server<br/>provider aggregation"]
+
+    subgraph Dentists["Dentist providers"]
+        DentistAgent -->|MCP| DentistA["dentist-provider-a-mcp-mock"]
+        DentistAgent -->|MCP| DentistB["dentist-provider-b-mcp-mock"]
+    end
+
+    subgraph Ophthalmologists["Ophthalmologist providers"]
+        OphAgent -->|MCP| OphA["ophthalmologist-provider-a-mcp-mock"]
+        OphAgent -->|MCP| OphB["ophthalmologist-provider-b-mcp-mock"]
+    end
+
+    Playground["A2A Playground<br/>CLI / Web Dev Tool"] --> DentistAgent
+    Playground --> OphAgent
+
+    Portal --> PgOrch[("Postgres schema orchestrator")]
+    DentistAgent --> PgDent[("Postgres schema dentist")]
+    OphAgent --> PgOph[("Postgres schema ophthalmologist")]

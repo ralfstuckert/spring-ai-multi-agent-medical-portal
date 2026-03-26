@@ -1,0 +1,26 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: ophthalmologist-agent-service
+  datasource:
+    url: ${OPHTHALMOLOGIST_DB_URL:jdbc:postgresql://localhost:5432/multiagent}
+    username: ${OPHTHALMOLOGIST_DB_USERNAME:multiagent}
+    password: ${OPHTHALMOLOGIST_DB_PASSWORD:multiagent}
+  flyway:
+    create-schemas: true
+    default-schema: ophthalmologist
+    locations: classpath:db/migration
+    schemas: ophthalmologist
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  ophthalmologist:
+    provider-a-mcp-url: http://localhost:8095/mcp
+    provider-b-mcp-url: http://localhost:8096/mcp
