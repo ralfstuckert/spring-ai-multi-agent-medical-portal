@@ -44,7 +44,7 @@ Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-p
 - Provider-Metadaten wie `providerId` und `providerName` bleiben von der Suche bis zur Buchungsbestätigung erhalten.
 - Orchestrator, Dentist-Agent und Ophthalmologist-Agent persistieren ihren Zustand jeweils in einem eigenen Postgres-Schema.
 - Tests verwenden H2 im PostgreSQL-Kompatibilitätsmodus und fahren dieselben Flyway-Migrationen.
-- Java bleibt auf 25, Kotlin kompiliert mit JVM-Target 24.
+- Java und das Kotlin-JVM-Target stehen auf 25.
 
 ## Module
 

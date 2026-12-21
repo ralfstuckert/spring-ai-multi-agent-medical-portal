@@ -131,7 +131,12 @@ class DentistMcpToolConfiguration {
                     val result = handler(request.arguments())
                     callToolResult(objectMapper, result)
                 }.getOrElse { exception ->
-                    McpSchema.CallToolResult(exception.message ?: "Tool execution failed.", true)
+                    McpSchema.CallToolResult(
+                        listOf(McpSchema.TextContent(exception.message ?: "Tool execution failed.")),
+                        true,
+                        null,
+                        null,
+                    )
                 }
             }
             .build()

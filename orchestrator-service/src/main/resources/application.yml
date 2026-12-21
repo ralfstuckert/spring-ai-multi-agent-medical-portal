@@ -14,7 +14,7 @@ spring:
     locations: classpath:db/migration
     schemas: orchestrator
   ai:
-    openai-sdk:
+    openai:
       api-key: ${OPENAI_API_KEY:disabled}
       chat:
         options:
