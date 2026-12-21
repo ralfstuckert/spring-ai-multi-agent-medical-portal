@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Import
 @Import(
     SpecialistAgentController::class,
     SpecialistAgentService::class,
-    JdbcSpecialistSessionRepository::class,
+    JdbcCheckpointStore::class,
     McpProviderCatalog::class,
 )
 class SpecialistAgentConfiguration

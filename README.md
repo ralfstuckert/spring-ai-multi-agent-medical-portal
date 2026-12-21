@@ -43,6 +43,8 @@ Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-p
 - Der Ophthalmologist-Agent arbeitet gegen zwei Augenarzt-Provider-MCP-Server.
 - Provider-Metadaten wie `providerId` und `providerName` bleiben von der Suche bis zur Buchungsbestätigung erhalten.
 - Orchestrator, Dentist-Agent und Ophthalmologist-Agent persistieren ihren Zustand jeweils in einem eigenen Postgres-Schema.
+- Die Fachagenten führen ihren Dialog als Graph mit [Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent) (experimentell, Version 0.8.1). Jede Antwort unterbricht den Graph, die nächste Nachricht setzt ihn fort. Der Zwischenstand liegt in der Tabelle `agent_checkpoints`, sodass ein Dialog einen Neustart übersteht. Die Knoten und Übergänge beschreibt der Kommentar an `SpecialistAgentService`.
+- Unterhaltungen, die vor der Umstellung auf den Graph begonnen wurden, starten danach von vorn. Die alte Tabelle `sessions` wird nicht mehr genutzt.
 - Tests verwenden H2 im PostgreSQL-Kompatibilitätsmodus und fahren dieselben Flyway-Migrationen.
 - Java und das Kotlin-JVM-Target stehen auf 25.
 

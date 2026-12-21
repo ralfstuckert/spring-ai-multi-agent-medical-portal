@@ -8,6 +8,15 @@ import com.rst.multiagent.shared.KnownFact
 import com.rst.multiagent.shared.RecommendationOption
 import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.shared.WorkflowState
+import org.springframework.ai.agent.InteractionRequiredException
+import org.springframework.ai.agent.RunException
+import org.springframework.ai.agent.RunIdentification
+import org.springframework.ai.agent.checkpoint.CheckpointFeature
+import org.springframework.ai.agent.checkpoint.CheckpointStore
+import org.springframework.ai.agent.graph.GraphAgent
+import org.springframework.ai.agent.graph.GraphWalker
+import org.springframework.ai.agent.graph.graphAgent
+import org.springframework.core.ParameterizedTypeReference
 import org.springframework.stereotype.Service
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -22,11 +31,34 @@ data class SpecialistSession(
     val booking: BookingConfirmation? = null,
 )
 
+/**
+ * What flows through the dialog graph, and what a checkpoint keeps between two messages:
+ * the session, the latest patient message and the reply to it.
+ */
+data class DialogState(
+    val session: SpecialistSession = SpecialistSession(),
+    val message: String = "",
+    val reply: AgentReply? = null,
+)
+
+/**
+ * Runs the dialog of a specialist agent as a graph, one run per conversation. Each reply
+ * interrupts the run, and the next message of the conversation resumes it:
+ *
+ * ```
+ * start → erfassen ─┬─ bestätigt ────────→ buchen ──────┐
+ *          ↑        ├─ Bestätigung offen → bestätigen ──┤
+ *          │        ├─ Ergebnisse da ────→ auswählen ───┤
+ *          │        ├─ Angaben fehlen ───→ nachfragen ──┤
+ *          │        └─ sonst ────────────→ suchen ──────┤
+ *          └────────────────── warten ←─────────────────┘
+ * ```
+ */
 @Service
 class SpecialistAgentService(
     private val properties: SpecialistAgentProperties,
     providerCatalog: ProviderCatalog,
-    private val sessionRepository: SpecialistSessionRepository,
+    private val checkpointStore: CheckpointStore,
 ) {
     private val providerClients = providerCatalog.clients.sortedBy { it.providerId }
 
@@ -34,79 +66,98 @@ class SpecialistAgentService(
         require(providerClients.isNotEmpty()) { "No ${properties.specialty} providers are configured." }
     }
 
-    fun handle(envelope: A2AEnvelope): AgentReply {
-        val message = envelope.latestUserMessage.trim()
-        val existing = sessionRepository.findByConversationId(envelope.conversationId) ?: SpecialistSession()
-        val updated = existing.enrichWith(message)
+    private val dialog: GraphAgent<DialogState, DialogState> = graphAgent {
+        name(properties.agentName)
+        enable(CheckpointFeature(checkpointStore))
+        // The budget counts every node of a run, and a run lasts as long as the conversation.
+        attribute(GraphWalker.MAX_ITERATIONS) { MAX_NODE_EXECUTIONS_PER_CONVERSATION }
 
-        return when {
-            updated.phase == WorkflowPhase.AWAITING_CONFIRMATION ->
-                handleConfirmation(envelope.conversationId, message, updated)
-
-            updated.lastResults.isNotEmpty() ->
-                handleSelection(envelope.conversationId, message, updated)
-
-            updated.city == null || updated.appointmentDate == null ->
-                buildReply(
-                    envelope.conversationId,
-                    updated,
-                    missingInputPrompt(updated),
-                )
-
-            else -> runSearch(envelope.conversationId, updated)
+        val erfassen = node<DialogState, DialogState>("erfassen") { state ->
+            state.copy(session = state.session.enrichWith(state.message), reply = null)
         }
+        val buchen = node<DialogState, DialogState>("buchen") { state -> book(state.session) }
+        val bestaetigen = node<DialogState, DialogState>("bestaetigen") { state ->
+            handleOpenConfirmation(state.message, state.session)
+        }
+        val auswaehlen = node<DialogState, DialogState>("auswaehlen") { state ->
+            handleSelection(state.message, state.session)
+        }
+        val nachfragen = node<DialogState, DialogState>("nachfragen") { state ->
+            reply(state.session, missingInputPrompt(state.session))
+        }
+        val suchen = node<DialogState, DialogState>("suchen") { state -> runSearch(state.session) }
+        val warten = node<DialogState, DialogState>("warten") { state, ctx ->
+            val message = ctx.consumeResumeValue(MESSAGE_TYPE)
+                ?: throw InteractionRequiredException(checkNotNull(state.reply), ctx.runId, ctx.path + "warten")
+            DialogState(session = state.session, message = message.trim())
+        }
+
+        start then erfassen
+        // Edges are tested in the order they are added.
+        edge(erfassen, buchen) { it.session.isAwaitingConfirmation() && it.isConfirmed() }
+        edge(erfassen, bestaetigen) { it.session.isAwaitingConfirmation() }
+        edge(erfassen, auswaehlen) { it.session.lastResults.isNotEmpty() }
+        edge(erfassen, nachfragen) { it.session.city == null || it.session.appointmentDate == null }
+        edge(erfassen, suchen)
+        listOf(buchen, bestaetigen, auswaehlen, nachfragen, suchen).forEach { edge(it, warten) }
+        edge(warten, erfassen)
     }
 
-    private fun handleConfirmation(
-        conversationId: String,
-        message: String,
-        session: SpecialistSession,
-    ): AgentReply {
-        return when {
-            message.isPositiveConfirmation() && session.selectedOption != null -> {
-                val selectedOption = session.selectedOption
-                val providerClient = providerClients.firstOrNull { it.providerId == selectedOption.providerId }
-                    ?: throw IllegalStateException("No ${properties.specialty} provider is registered for ${selectedOption.providerId}")
-                val booking = providerClient.book(selectedOption.id).ensureProvider(providerClient)
-                buildReply(
-                    conversationId,
-                    session.copy(phase = WorkflowPhase.BOOKED, booking = booking),
-                    "Gebucht: ${booking.summary} Referenz: ${booking.reference}",
-                    booking = booking,
-                )
+    fun handle(envelope: A2AEnvelope): AgentReply {
+        val runId = RunIdentification(envelope.conversationId, envelope.conversationId)
+        val message = envelope.latestUserMessage.trim()
+        try {
+            if (checkpointStore.getLatestSnapshot(runId) != null) {
+                dialog.resumeResult(runId, message)
+            } else {
+                dialog.result(DialogState(message = message), runId)
             }
+        } catch (interruption: InteractionRequiredException) {
+            return interruption.payload as AgentReply
+        } catch (failure: RunException) {
+            // Keep the original exception, as before the dialog ran as a graph
+            throw failure.cause ?: failure
+        }
+        throw IllegalStateException("The dialog of ${properties.agentName} ended without a reply.")
+    }
 
-            message.isNegativeConfirmation() -> buildReply(
-                conversationId,
+    private fun SpecialistSession.isAwaitingConfirmation() = phase == WorkflowPhase.AWAITING_CONFIRMATION
+
+    private fun DialogState.isConfirmed() = message.isPositiveConfirmation() && session.selectedOption != null
+
+    private fun book(session: SpecialistSession): DialogState {
+        val selectedOption = checkNotNull(session.selectedOption)
+        val providerClient = providerClients.firstOrNull { it.providerId == selectedOption.providerId }
+            ?: throw IllegalStateException("No ${properties.specialty} provider is registered for ${selectedOption.providerId}")
+        val booking = providerClient.book(selectedOption.id).ensureProvider(providerClient)
+        return reply(
+            session.copy(phase = WorkflowPhase.BOOKED, booking = booking),
+            "Gebucht: ${booking.summary} Referenz: ${booking.reference}",
+            booking = booking,
+        )
+    }
+
+    private fun handleOpenConfirmation(message: String, session: SpecialistSession): DialogState =
+        if (message.isNegativeConfirmation()) {
+            reply(
                 session.copy(selectedOption = null, phase = WorkflowPhase.SEARCH_RESULTS_READY),
                 "Alles klar. Wähle einfach eine andere Option aus der letzten Liste.",
                 recommendations = session.lastResults,
             )
-
-            else -> buildReply(
-                conversationId,
-                session,
-                "Bitte bestätige mit \"ja\" oder lehne mit \"nein\" ab.",
-            )
+        } else {
+            reply(session, "Bitte bestätige mit \"ja\" oder lehne mit \"nein\" ab.")
         }
-    }
 
-    private fun handleSelection(
-        conversationId: String,
-        message: String,
-        session: SpecialistSession,
-    ): AgentReply {
+    private fun handleSelection(message: String, session: SpecialistSession): DialogState {
         val selectedOption = session.resolveSelection(message)
         return if (selectedOption != null) {
-            buildReply(
-                conversationId,
+            reply(
                 session.copy(selectedOption = selectedOption, phase = WorkflowPhase.AWAITING_CONFIRMATION),
                 "Ich habe ${selectedOption.id} bei ${selectedOption.providerName} vorgemerkt: ${selectedOption.title} um ${selectedOption.start}. Soll ich den Termin buchen?",
                 recommendations = session.lastResults,
             )
         } else {
-            buildReply(
-                conversationId,
+            reply(
                 session,
                 "Ich konnte keine Option zuordnen. Antworte bitte mit einer Optionsnummer oder der Option-ID.",
                 recommendations = session.lastResults,
@@ -114,29 +165,27 @@ class SpecialistAgentService(
         }
     }
 
-    private fun runSearch(conversationId: String, session: SpecialistSession): AgentReply {
+    private fun runSearch(session: SpecialistSession): DialogState {
         val request = AppointmentSearchRequest(
             city = session.city!!,
             appointmentDate = session.appointmentDate!!,
         )
         val results = providerClients.searchAll(request, specialty = properties.specialty)
-        return buildReply(
-            conversationId,
+        return reply(
             session.copy(lastResults = results, phase = WorkflowPhase.SEARCH_RESULTS_READY),
             "Ich habe ${results.size} ${properties.doctorLabel}optionen gefunden:\n${results.renderForAgent()}\nWähle bitte eine Optionsnummer.",
             recommendations = results,
         )
     }
 
-    private fun buildReply(
-        conversationId: String,
+    private fun reply(
         session: SpecialistSession,
         message: String,
         recommendations: List<RecommendationOption> = session.lastResults,
         booking: BookingConfirmation? = session.booking,
-    ): AgentReply {
-        sessionRepository.save(conversationId, session)
-        return AgentReply(
+    ): DialogState = DialogState(
+        session = session,
+        reply = AgentReply(
             assistantMessage = message,
             workflowState = WorkflowState(
                 route = properties.agentName,
@@ -154,8 +203,8 @@ class SpecialistAgentService(
             knownFacts = buildFacts(session, booking),
             recommendations = recommendations,
             booking = booking,
-        )
-    }
+        ),
+    )
 
     private fun buildFacts(session: SpecialistSession, booking: BookingConfirmation?): List<KnownFact> = buildList {
         add(KnownFact("agentName", properties.agentName))
@@ -246,4 +295,9 @@ class SpecialistAgentService(
         providerId = providerId.ifBlank { client.providerId },
         providerName = providerName.ifBlank { client.providerName },
     )
+
+    private companion object {
+        const val MAX_NODE_EXECUTIONS_PER_CONVERSATION = 10_000
+        val MESSAGE_TYPE = object : ParameterizedTypeReference<String>() {}
+    }
 }

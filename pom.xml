@@ -30,6 +30,7 @@
     <properties>
         <java.version>25</java.version>
         <spring-ai.version>2.1.1</spring-ai.version>
+        <spring-ai-agent.version>0.8.1</spring-ai-agent.version>
         <a2a.sdk.version>0.3.3.Final</a2a.sdk.version>
         <protobuf.version>4.31.1</protobuf.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
