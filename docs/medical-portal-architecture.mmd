@@ -1,9 +1,22 @@
 flowchart LR
-    Patient["Patient<br/>REST / SSE / MCP"] --> Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]
-    ChatGPT["ChatGPT / Developer Mode"] <--> |MCP| Portal
+    Patient["Patient"]
 
-    Portal -->|A2A HTTP+JSON| DentistAgent["dentist-agent-service<br/>A2A server<br/>provider aggregation"]
-    Portal -->|A2A HTTP+JSON| OphAgent["ophthalmologist-agent-service<br/>A2A server<br/>provider aggregation"]
+    subgraph Host["MCP-Host: ChatGPT / MCPJam"]
+        HostLLM["Sprachmodell des Hosts"]
+        App["MCP App ui://medical-portal/appointment<br/>A2UI-Renderer im iframe"]
+    end
+
+    Patient -->|Chat| HostLLM
+    Patient -->|Klick| App
+    App -->|"ui/message: Ich wähle Option 2."| HostLLM
+    HostLLM <-->|"MCP conversation_step"| Portal
+    Portal -->|"Tool-Ergebnis mit a2ui:// Ressource"| App
+    Patient -.->|REST / SSE| Portal
+
+    Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]
+
+    Portal -->|"A2A HTTP+JSON<br/>mit A2UI-Erweiterung"| DentistAgent["dentist-agent-service<br/>A2A server, A2UI-Oberflächen<br/>provider aggregation"]
+    Portal -->|"A2A HTTP+JSON<br/>mit A2UI-Erweiterung"| OphAgent["ophthalmologist-agent-service<br/>A2A server, A2UI-Oberflächen<br/>provider aggregation"]
 
     subgraph Dentists["Dentist providers"]
         DentistAgent -->|MCP| DentistA["dentist-provider-a-mcp-mock"]

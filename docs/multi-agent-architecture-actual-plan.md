@@ -1,6 +1,6 @@
 # Multi-Agent Architecture Actual Plan
 
-Dieses Dokument beschreibt den tatsächlich implementierten Stand des Repos als Ergänzung zu [docs/multi-agent-architecture-plan.md](/Users/rst/git/rst-spring-ai-multi-agent/docs/multi-agent-architecture-plan.md).
+Dieses Dokument beschreibt den tatsächlich implementierten Stand des Repos als Ergänzung zu [docs/multi-agent-architecture-plan.md](multi-agent-architecture-plan.md).
 
 ## Aktueller Architekturstand
 

@@ -1,0 +1,56 @@
+## Purpose
+
+Der ganze Stack des Portals lässt sich lokal mit einem Befehl starten, abfragen und wieder stoppen, damit man die Demo ohne Vorarbeit vorführen kann.
+
+## ADDED Requirements
+
+### Requirement: Stack mit einem Befehl starten
+Das Startskript SHALL mit `start` die ausführbaren JARs bauen und danach Postgres, die vier Provider-Mocks, beide Fachagenten und den Orchestrator starten. Es SHALL erst zurückkehren, wenn alle Dienste bereit sind, und dann die Adressen für MCP und REST nennen. Mit `--skip-build` SHALL es die vorhandenen JARs verwenden.
+
+#### Scenario: Start aus sauberem Zustand
+- **WHEN** kein Dienst des Stacks läuft und `start` aufgerufen wird
+- **THEN** laufen danach alle sieben Dienste und Postgres
+- **AND** das Skript nennt `http://localhost:8080/mcp` als MCP-Endpunkt
+
+#### Scenario: Start ohne Build
+- **WHEN** die JARs schon gebaut sind und `start --skip-build` aufgerufen wird
+- **THEN** startet der Stack ohne Maven-Lauf
+
+### Requirement: Start nur bei freien Voraussetzungen
+Das Startskript MUST den Start ablehnen, bevor es einen Dienst startet, wenn `OPENAI_API_KEY` fehlt oder einer der Ports 8080, 8081, 8082 oder 8093 bis 8096 belegt ist. Die Meldung MUST die Ursache nennen.
+
+#### Scenario: Port belegt
+- **WHEN** ein anderer Prozess auf Port 8081 lauscht und `start` aufgerufen wird
+- **THEN** startet das Skript keinen Dienst
+- **AND** meldet, dass Port 8081 belegt ist
+
+#### Scenario: API-Key fehlt
+- **WHEN** `OPENAI_API_KEY` nicht gesetzt ist und `start` aufgerufen wird
+- **THEN** startet das Skript keinen Dienst und nennt die fehlende Variable
+
+#### Scenario: Dienst wird nicht bereit
+- **WHEN** ein Dienst innerhalb der Wartezeit nicht bereit wird
+- **THEN** beendet das Skript die schon gestarteten Dienste
+- **AND** nennt den Dienst und die letzten Zeilen seines Logs
+
+### Requirement: Nur eigene Prozesse stoppen
+Das Startskript SHALL mit `stop` genau die Dienst-Prozesse beenden, die es mit `start` begonnen hat, und keine anderen. Postgres SHALL es nur stoppen, wenn `start` den Container gestartet hat. Die Daten in Postgres SHALL erhalten bleiben.
+
+#### Scenario: Stoppen nach dem Start
+- **WHEN** der Stack mit `start` läuft und `stop` aufgerufen wird
+- **THEN** lauscht danach keiner der sieben Dienste mehr auf seinem Port
+
+#### Scenario: Postgres lief schon vorher
+- **WHEN** Postgres vor `start` schon lief und danach `stop` aufgerufen wird
+- **THEN** läuft Postgres weiter
+
+#### Scenario: Stoppen ohne laufenden Stack
+- **WHEN** `stop` aufgerufen wird und der Stack nicht läuft
+- **THEN** beendet das Skript keinen Prozess und meldet das
+
+### Requirement: Zustand abfragen
+Das Startskript SHALL mit `status` für jeden Dienst anzeigen, ob er läuft und bereit ist, und wo sein Log liegt.
+
+#### Scenario: Ein Dienst ist ausgefallen
+- **WHEN** der Stack läuft, der Dentist-Agent aber beendet wurde, und `status` aufgerufen wird
+- **THEN** zeigt das Skript den Dentist-Agenten als nicht laufend und alle anderen als bereit

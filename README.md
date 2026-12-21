@@ -33,7 +33,7 @@ flowchart LR
     OphAgent --> PgOph[("Postgres schema ophthalmologist")]
 ```
 
-Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-plan.md](/Users/rst/git/rst-spring-ai-multi-agent/docs/medical-services-portal-architecture-plan.md) beschrieben. Die Mermaid-Quelle liegt in [docs/medical-portal-architecture.mmd](/Users/rst/git/rst-spring-ai-multi-agent/docs/medical-portal-architecture.mmd). Die älteren Architekturpläne bleiben bewusst als historische Referenz erhalten.
+Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-plan.md](docs/medical-services-portal-architecture-plan.md) beschrieben. Die Mermaid-Quelle liegt in [docs/medical-portal-architecture.mmd](docs/medical-portal-architecture.mmd). Die älteren Architekturpläne bleiben bewusst als historische Referenz erhalten.
 
 ## Überblick
 
@@ -95,7 +95,7 @@ mvn -pl provider-mcp-mock -am -Dtest=ProviderMcpMockIntegrationTest -Dsurefire.f
 
 ## Lokale Voraussetzungen
 
-Für lokale End-to-End-Läufe wird Postgres über [compose.yaml](/Users/rst/git/rst-spring-ai-multi-agent/compose.yaml) gestartet:
+Für lokale End-to-End-Läufe wird Postgres über [compose.yaml](compose.yaml) gestartet:
 
 ```bash
 docker compose up -d postgres
@@ -119,7 +119,20 @@ Für echte Orchestrator-Routing-Entscheidungen wird zusätzlich ein `OPENAI_API_
 
 ## Lokaler Start
 
-Jeder Dienst läuft in einem eigenen Terminal. `mvn install` stellt vorher die gemeinsamen Module bereit.
+Ein Befehl startet Postgres, die vier Provider-Mocks, beide Fachagenten und den Orchestrator aus den JARs und wartet, bis alle bereit sind:
+
+```bash
+export OPENAI_API_KEY=<dein-key>
+bash scripts/demo-stack.sh start
+```
+
+- `start --skip-build` überspringt den Maven-Build.
+- `status` zeigt je Dienst, ob er läuft und bereit ist, und wo sein Log liegt.
+- `stop` beendet genau die Prozesse, die `start` begonnen hat, und Postgres nur, wenn `start` ihn gestartet hat. Die Daten bleiben erhalten.
+
+Prozess-IDs und Logs liegen in `.demo/`. Belegte Ports oder ein fehlender API-Key lassen `start` abbrechen, bevor etwas startet.
+
+Ohne das Skript läuft jeder Dienst in einem eigenen Terminal. `mvn install` stellt vorher die gemeinsamen Module bereit.
 
 ```bash
 docker compose up -d postgres
@@ -135,6 +148,37 @@ mvn -pl orchestrator-service spring-boot:run
 ```
 
 Der Orchestrator entdeckt die Fachagenten über `app.orchestrator.agent-base-urls`. Der MCP-Rand akzeptiert standardmäßig ChatGPT/OpenAI-Origins sowie lokale Origins.
+
+## Demo vorführen
+
+Die Vorführung zeigt in einem MCP-Host, wie der Orchestrator per A2A an die Fachagenten weitergibt und deren A2UI-Oberfläche als Terminansicht erscheint.
+
+1. Stack starten: `bash scripts/demo-stack.sh start`.
+2. MCPJam starten: `npx @mcpjam/inspector@3.33.0`. Es öffnet sich im Browser.
+3. Unter „Connect“ den Server `http://localhost:8080/mcp` hinzufügen und verbinden. Unter den Tools stehen `conversation_step`, `get_conversation_state` und `cancel_conversation`.
+4. Im „Playground“ schreiben: „Ich brauche morgen einen Zahnarzttermin in Berlin.“
+   Das Modell ruft `conversation_step` auf, der Orchestrator wählt per LLM den Zahnarzt-Agenten und spricht ihn per A2A an. Unter dem Aufruf erscheint die Terminansicht mit vier Optionen. Der Chat braucht keinen eigenen API-Key, MCPJam stellt ein Modell bereit.
+5. Bei einer Option „Wählen“ klicken.
+   In der Ansicht steht „Gesendet: Ich wähle Option 2.“, im Chat erscheint dieselbe Nachricht des Patienten. Das Modell ruft `conversation_step` auf, eine neue Ansicht zeigt die gewählte Option mit „Buchen“ und „Andere Option“. Jeder Klick kostet eine Modellrunde, etwa 10 bis 15 Sekunden.
+6. „Buchen“ klicken. Die nächste Ansicht zeigt die Buchungsreferenz, das Modell bestätigt die Buchung.
+7. Schreiben: „Danke. Ich brauche außerdem einen Augenarzttermin in Berlin, auch morgen.“
+   Der Orchestrator wechselt zum Augenarzt-Agenten. Das Modell kennt die Zahnarztbuchung, weil jeder Klick als Nachricht in seinem Verlauf steht.
+8. Zum Schluss `bash scripts/demo-stack.sh stop`.
+
+Hinweise:
+- MCPJam spielt jede Nachricht zugleich in den Ansichten „Claude“, „ChatGPT“ und „Cursor“ ab, jede mit eigener Unterhaltung.
+- Ältere Ansichten im Chat bleiben sichtbar, nehmen nach ihrem Klick aber keinen weiteren an.
+- „Morgen“ rechnet der Fachagent nach dem Systemdatum um, die Mocks liefern Termine an diesem Tag. Das Modell des Hosts kennt das Datum oft nicht und weist darauf hin, dass es es nicht prüfen kann.
+
+### In ChatGPT prüfen
+
+Noch nicht geprüft. ChatGPT erreicht nur öffentliche HTTPS-Adressen, der lokale Stack braucht dafür einen Tunnel.
+
+1. Stack starten und `http://localhost:8080` über einen HTTPS-Tunnel freigeben.
+2. In ChatGPT den Developer Mode einschalten (Plus, Pro, Business, Enterprise oder Education) und eine App mit der Adresse `https://<tunnel-host>/mcp` anlegen.
+3. Den Ablauf ab Schritt 4 durchspielen.
+
+Offen ist dabei, ob ChatGPT die Nachrichten der App (`ui/message`) annimmt. Tut es das nicht, zeigt die Ansicht nach einem Klick den Text zum Abtippen.
 
 ## Smoke-Test
 
@@ -181,21 +225,20 @@ curl -N http://localhost:8080/api/conversations/<conversation-id>/events
 
 ## Orchestrator über MCP ansprechen
 
-Der MCP-Endpunkt des Portals liegt unter `http://localhost:8080/mcp`. Für lokale Tests ist [scripts/mcp-curl-demo.sh](/Users/rst/git/rst-spring-ai-multi-agent/scripts/mcp-curl-demo.sh) der einfachste Einstieg.
+Der MCP-Endpunkt des Portals liegt unter `http://localhost:8080/mcp`. Für lokale Tests ist [scripts/mcp-curl-demo.sh](scripts/mcp-curl-demo.sh) der einfachste Einstieg.
 
 Der Orchestrator-MCP-Server kann außerdem direkt in MCP-Clients eingebunden werden, zum Beispiel lokal mit `mcpjam` gegen `http://localhost:8080/mcp`.
-Für ChatGPT kann derselbe Endpoint über einen öffentlichen HTTPS-Tunnel, zum Beispiel einen `grok-tunnel`, freigegeben und dann im Developer Mode mit der öffentlichen URL `https://<dein-tunnel-host>/mcp` hinterlegt werden.
+Für ChatGPT siehe [In ChatGPT prüfen](#in-chatgpt-prüfen).
 
 Verfügbare Portal-Tools:
 
 - `conversation_step`
 - `get_conversation_state`
 - `cancel_conversation`
-- `conversation_action`: nur für die Terminansicht (MCP App), nimmt deren Klicks entgegen
 
 ### Terminansicht als MCP App
 
-`conversation_step` verweist in `_meta` auf die MCP App `ui://medical-portal/appointment` (für ChatGPT zusätzlich als `openai/outputTemplate`). Hat der Client bei `initialize` MCP Apps angekündigt, enthält das Ergebnis die A2UI-Oberfläche des Fachagenten als eingebettete Ressource (`application/a2ui+json`). Die App zeigt sie an und schickt Klicks über `conversation_action` zurück, ohne erneutes Routing.
+`conversation_step` verweist in `_meta` auf die MCP App `ui://medical-portal/appointment` (für ChatGPT zusätzlich als `openai/outputTemplate`). Hat der Client bei `initialize` MCP Apps angekündigt, enthält das Ergebnis die A2UI-Oberfläche des Fachagenten als eingebettete Ressource (`application/a2ui+json`). Die App zeigt sie an. Ein Klick schickt dem Host eine Nachricht im Namen des Patienten, etwa „Ich wähle Option 2.“; den Text legt der Fachagent an der Schaltfläche fest. Das Modell des Hosts führt den Dialog damit über `conversation_step` fort. Die Ressource ist mit `audience: ["user"]` als nur für den Nutzer bestimmt gekennzeichnet.
 
 Prüfen mit MCPJam:
 
@@ -204,10 +247,7 @@ npx @mcpjam/inspector@3.33.0
 ```
 
 1. Server `http://localhost:8080/mcp` verbinden.
-2. Im Playground das Tool `conversation_step` mit „Morgen Zahnarzt in Berlin“ ausführen.
-3. In der Ansicht „Claude“ oder „ChatGPT“ eine Option wählen und buchen.
-
-In ChatGPT selbst braucht die App eine öffentliche HTTPS-Adresse (Tunnel, siehe oben). Geprüft ist bisher nur MCPJam.
+2. Den Ablauf aus „Demo vorführen“ im Playground-Chat durchspielen.
 
 Beispiele:
 
@@ -272,7 +312,7 @@ Beide Fachagenten liefern eine Agent-Card nach A2A 1.0 unter `/.well-known/agent
 
 Eine Nachricht ohne `taskId` beginnt einen neuen Task. Wartet er auf eine Antwort, geht die nächste Nachricht mit seiner ID an den Agenten:
 
-Für direkte A2A-Checks eignet sich [scripts/a2a-curl-demo.sh](/Users/rst/git/rst-spring-ai-multi-agent/scripts/a2a-curl-demo.sh):
+Für direkte A2A-Checks eignet sich [scripts/a2a-curl-demo.sh](scripts/a2a-curl-demo.sh):
 
 ```bash
 bash scripts/a2a-curl-demo.sh dentist-card
@@ -307,7 +347,7 @@ mvn -pl a2a-playground spring-boot:run \
 
 ## Demo-Skript für alles zusammen
 
-[scripts/demo-all.sh](/Users/rst/git/rst-spring-ai-multi-agent/scripts/demo-all.sh) bündelt die typischen manuellen Checks gegen Orchestrator, Fachagenten und Provider-MCP-Server.
+[scripts/demo-all.sh](scripts/demo-all.sh) bündelt die typischen manuellen Checks gegen Orchestrator, Fachagenten und Provider-MCP-Server.
 
 ```bash
 bash scripts/demo-all.sh
