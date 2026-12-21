@@ -2,6 +2,7 @@ package com.rst.multiagent.orchestrator
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import com.rst.multiagent.shared.A2ui
 import com.rst.multiagent.shared.AgentReply
 import com.rst.multiagent.shared.ConversationStatus
 import com.rst.multiagent.shared.RecommendationOption
@@ -296,6 +297,112 @@ class ConversationControllerIntegrationTest(
         }
     }
 
+    @Test
+    fun `serves the appointment view as MCP App`() {
+        mcpClient(apps = true).use { client ->
+            val resource = client.listResources().resources().single { it.uri() == McpAppSupport.RESOURCE_URI }
+            assertEquals("text/html;profile=mcp-app", resource.mimeType())
+            val page = client.readResource(resource).contents().single() as McpSchema.TextResourceContents
+            assertEquals("text/html;profile=mcp-app", page.mimeType())
+            assertTrue(page.text().contains("<a2ui-surface") || page.text().contains("a2ui-surface"))
+
+            val tools = client.listTools().tools().associateBy { it.name() }
+            val stepMeta = tools.getValue("conversation_step").meta()
+            assertEquals(McpAppSupport.RESOURCE_URI, (stepMeta["ui"] as Map<*, *>)["resourceUri"])
+            assertEquals(McpAppSupport.RESOURCE_URI, stepMeta["openai/outputTemplate"])
+            assertEquals(listOf("app"), (tools.getValue("conversation_action").meta()["ui"] as Map<*, *>)["visibility"])
+        }
+    }
+
+    @Test
+    fun `adds the surface of the agent only for a client that shows MCP Apps`() {
+        mcpClient(apps = false).use { client ->
+            val result = step(client, "Zahnarzt morgen in Berlin")
+            val conversationId = (result.structuredContent() as Map<*, *>)["conversationId"] as String
+
+            assertTrue(result.content().single() is McpSchema.TextContent)
+            assertEquals(false, TestConfig.callsOf(conversationId).single().ui)
+        }
+        mcpClient(apps = true).use { client ->
+            val result = step(client, "Zahnarzt morgen in Berlin")
+            val conversationId = (result.structuredContent() as Map<*, *>)["conversationId"] as String
+
+            assertEquals(true, TestConfig.callsOf(conversationId).single().ui)
+            assertEquals("appointment-task-1", surfaceId(result))
+        }
+    }
+
+    @Test
+    fun `passes a click to the assigned agent without routing`() {
+        mcpClient(apps = true).use { client ->
+            val conversationId = (step(client, "Zahnarzt morgen in Berlin").structuredContent() as Map<*, *>)["conversationId"] as String
+
+            val result = client.callTool(
+                McpSchema.CallToolRequest.builder("conversation_action")
+                    .arguments(
+                        mapOf(
+                            "conversationId" to conversationId,
+                            "action" to "select_option",
+                            "context" to mapOf("number" to 2),
+                            "surfaceId" to "appointment-task-1",
+                        ),
+                    )
+                    .build(),
+            )
+
+            assertEquals(false, result.isError())
+            assertEquals(
+                TestConfig.AgentCall("dentist-agent-service", "action:select_option:{number=2}@appointment-task-1", "task-1", true),
+                TestConfig.callsOf(conversationId).last(),
+            )
+            assertEquals("appointment-task-1", surfaceId(result))
+            // The history shows the input the click stands for
+            val state = client.callTool(
+                McpSchema.CallToolRequest.builder("get_conversation_state").arguments(mapOf("conversationId" to conversationId)).build(),
+            )
+            val snapshot: Map<String, Any?> = objectMapper.readValue((state.content().first() as McpSchema.TextContent).text())
+            val messages = snapshot["messages"] as List<*>
+            assertEquals("2", (messages[messages.size - 2] as Map<*, *>)["text"])
+        }
+    }
+
+    @Test
+    fun `rejects a click before an agent is assigned`() {
+        mcpClient(apps = true).use { client ->
+            val result = client.callTool(
+                McpSchema.CallToolRequest.builder("conversation_action")
+                    .arguments(mapOf("conversationId" to newConversation(), "action" to "confirm_booking"))
+                    .build(),
+            )
+            assertEquals(true, result.isError())
+        }
+    }
+
+    private fun mcpClient(apps: Boolean): io.modelcontextprotocol.client.McpSyncClient {
+        val capabilities = McpSchema.ClientCapabilities.builder()
+            .apply {
+                if (apps) {
+                    extensions(mapOf(McpAppSupport.EXTENSION_ID to mapOf("mimeTypes" to listOf(McpAppSupport.RESOURCE_MIME_TYPE))))
+                }
+            }
+            .build()
+        val client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:$port/mcp").build())
+            .capabilities(capabilities)
+            .build()
+        client.initialize()
+        return client
+    }
+
+    private fun step(client: io.modelcontextprotocol.client.McpSyncClient, text: String): McpSchema.CallToolResult =
+        client.callTool(McpSchema.CallToolRequest.builder("conversation_step").arguments(mapOf("userMessage" to text)).build())
+
+    private fun surfaceId(result: McpSchema.CallToolResult): String {
+        val resource = result.content().filterIsInstance<McpSchema.EmbeddedResource>().single().resource() as McpSchema.TextResourceContents
+        assertEquals("application/a2ui+json", resource.mimeType())
+        val messages: List<Map<String, Any?>> = objectMapper.readValue(resource.text())
+        return (messages.single()["createSurface"] as Map<*, *>)["surfaceId"] as String
+    }
+
     private fun ResponseEntity<*>.headerValue(name: String): String =
         headers.getFirst(name).orEmpty().lowercase()
 
@@ -354,10 +461,22 @@ class ConversationControllerIntegrationTest(
                 card("ophthalmologist-agent-service", "Ophthalmologist specialist", "http://ophthalmologist.test/"),
             )
 
-            override fun send(agentName: String, conversationId: String, message: String, taskId: String?): AgentTaskReply {
+            override fun send(agentName: String, conversationId: String, message: String, taskId: String?, ui: Boolean): AgentTaskReply =
+                reply(agentName, conversationId, message, taskId, ui)
+
+            override fun sendAction(
+                agentName: String,
+                conversationId: String,
+                action: A2ui.Action,
+                surfaceId: String,
+                taskId: String?,
+            ): AgentTaskReply = reply(agentName, conversationId, "action:${action.name}:${action.context}@$surfaceId", taskId, ui = true)
+
+            private fun reply(agentName: String, conversationId: String, message: String, taskId: String?, ui: Boolean): AgentTaskReply {
                 val calls = callsOf(conversationId)
-                calls += AgentCall(agentName, message, taskId)
+                calls += AgentCall(agentName, message, taskId, ui)
                 val booked = message.contains("ja")
+                val waitingTaskId = if (booked) null else taskId ?: "task-${calls.size}"
                 return AgentTaskReply(
                     reply = AgentReply(
                         assistantMessage = "Delegated to $agentName for message: $message",
@@ -369,7 +488,8 @@ class ConversationControllerIntegrationTest(
                             RecommendationOption("X-1", "Demo Option", "Beschreibung", "2026-03-22 09:00", "99 EUR"),
                         ),
                     ),
-                    waitingTaskId = if (booked) null else taskId ?: "task-${calls.size}",
+                    waitingTaskId = waitingTaskId,
+                    surface = if (ui) listOf(mapOf("version" to "1.0", "createSurface" to mapOf("surfaceId" to "appointment-$waitingTaskId"))) else emptyList(),
                 )
             }
         }
@@ -386,7 +506,7 @@ class ConversationControllerIntegrationTest(
                 .supportedInterfaces(listOf(AgentInterface(TransportProtocol.HTTP_JSON.asString(), url, null, "1.0")))
                 .build()
 
-        data class AgentCall(val agentName: String, val message: String, val taskId: String?)
+        data class AgentCall(val agentName: String, val message: String, val taskId: String?, val ui: Boolean = false)
 
         companion object {
             private val calls = java.util.concurrent.ConcurrentHashMap<String, MutableList<AgentCall>>()

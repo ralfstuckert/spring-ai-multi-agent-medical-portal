@@ -5,3 +5,5 @@ target/
 .kotlin/
 .mvn/wrapper/maven-wrapper.jar
 
+node_modules/
+a2ui-mcp-app/node/

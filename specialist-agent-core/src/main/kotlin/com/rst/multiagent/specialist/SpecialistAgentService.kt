@@ -38,6 +38,8 @@ data class DialogState(
     val session: SpecialistSession = SpecialistSession(),
     val message: String = "",
     val reply: AgentReply? = null,
+    /** Whether the sender of the latest message renders A2UI surfaces. */
+    val surface: Boolean = false,
 )
 
 /**
@@ -70,34 +72,28 @@ class SpecialistAgentService(
         name(properties.agentName)
         enable(CheckpointFeature(checkpointStore))
 
-        val empfangen = node<List<Part<*>>, DialogState>("empfangen") { parts ->
-            DialogState(message = A2aProtocol.text(parts).trim())
-        }
+        val empfangen = node<List<Part<*>>, DialogState>("empfangen") { parts -> received(SpecialistSession(), parts) }
         val erfassen = node<DialogState, DialogState>("erfassen") { state ->
             state.copy(session = state.session.enrichWith(state.message), reply = null)
         }
-        val buchen = node<DialogState, DialogState>("buchen") { state -> book(state.session) }
+        val buchen = node<DialogState, DialogState>("buchen") { state -> book(state.session).copy(surface = state.surface) }
         val bestaetigen = node<DialogState, DialogState>("bestaetigen") { state ->
-            handleOpenConfirmation(state.message, state.session)
+            handleOpenConfirmation(state.message, state.session).copy(surface = state.surface)
         }
         val auswaehlen = node<DialogState, DialogState>("auswaehlen") { state ->
-            handleSelection(state.message, state.session)
+            handleSelection(state.message, state.session).copy(surface = state.surface)
         }
         val nachfragen = node<DialogState, DialogState>("nachfragen") { state ->
-            reply(state.session, missingInputPrompt(state.session))
+            reply(state.session, missingInputPrompt(state.session)).copy(surface = state.surface)
         }
-        val suchen = node<DialogState, DialogState>("suchen") { state -> runSearch(state.session) }
+        val suchen = node<DialogState, DialogState>("suchen") { state -> runSearch(state.session).copy(surface = state.surface) }
         val warten = node<DialogState, DialogState>("warten") { state, ctx ->
             val parts = ctx.consumeResumeValue(PARTS_TYPE)
-                ?: throw InteractionRequiredException(
-                    A2aProtocol.replyParts(checkNotNull(state.reply)),
-                    ctx.runId,
-                    ctx.path + "warten",
-                )
-            DialogState(session = state.session, message = A2aProtocol.text(parts).trim())
+                ?: throw InteractionRequiredException(replyParts(state, ctx.runId.runId()), ctx.runId, ctx.path + "warten")
+            received(state.session, parts)
         }
-        val abschliessen = node<DialogState, List<Artifact>>("abschliessen") { state ->
-            listOf(A2aProtocol.replyArtifact(checkNotNull(state.reply)))
+        val abschliessen = node<DialogState, List<Artifact>>("abschliessen") { state, ctx ->
+            listOf(A2aProtocol.replyArtifact(checkNotNull(state.reply), surface(state, ctx.runId.runId())))
         }
 
         start then empfangen then erfassen
@@ -111,6 +107,19 @@ class SpecialistAgentService(
         edge(warten, erfassen)
         buchen then abschliessen then end
     }
+
+    private fun received(session: SpecialistSession, parts: List<Part<*>>) = DialogState(
+        session = session,
+        message = A2aProtocol.text(parts).trim(),
+        surface = A2uiAgentExecutor.surfaceRequested(parts),
+    )
+
+    private fun replyParts(state: DialogState, runId: String): List<Part<*>> =
+        A2aProtocol.replyParts(checkNotNull(state.reply), surface(state, runId))
+
+    /** The A2UI surface of the reply, one per task, if the sender renders surfaces. */
+    private fun surface(state: DialogState, runId: String): List<Map<String, Any?>> =
+        if (state.surface) AppointmentSurface.messages("appointment-$runId", checkNotNull(state.reply)) else emptyList()
 
     private fun SpecialistSession.isAwaitingConfirmation() = phase == WorkflowPhase.AWAITING_CONFIRMATION
 

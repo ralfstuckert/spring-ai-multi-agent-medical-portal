@@ -22,25 +22,35 @@ object A2aProtocol {
 
     private val objectMapper = jacksonObjectMapper()
 
-    fun userMessage(text: String, contextId: String, taskId: String?): Message =
+    /** A patient message; with [ui] it announces a renderer of A2UI surfaces. */
+    fun userMessage(text: String, contextId: String, taskId: String?, ui: Boolean = false): Message =
+        message(TextPart(text, null), contextId, taskId, ui)
+
+    /** A click of the patient on an A2UI surface; clicks always come from a renderer. */
+    fun actionMessage(action: A2ui.Action, surfaceId: String, contextId: String, taskId: String?): Message =
+        message(A2ui.actionPart(surfaceId, action.name, action.context), contextId, taskId, ui = true)
+
+    private fun message(part: Part<*>, contextId: String, taskId: String?, ui: Boolean): Message =
         Message.builder()
             .role(Message.Role.ROLE_USER)
             .messageId(UUID.randomUUID().toString())
             .contextId(contextId)
             .taskId(taskId)
-            .parts(TextPart(text, null))
+            .parts(part)
+            .apply { if (ui) metadata(A2ui.rendererCapabilities) }
             .build()
 
-    fun replyParts(reply: AgentReply): List<Part<*>> = listOf(
+    /** The parts of a reply: its text, its data and, if wanted, its A2UI surface. */
+    fun replyParts(reply: AgentReply, surface: List<Map<String, Any?>> = emptyList()): List<Part<*>> = listOf(
         TextPart(reply.assistantMessage, null),
         DataPart(objectMapper.convertValue(reply, Map::class.java), AGENT_REPLY_METADATA),
-    )
+    ) + A2ui.messageParts(surface)
 
-    fun replyArtifact(reply: AgentReply): Artifact =
+    fun replyArtifact(reply: AgentReply, surface: List<Map<String, Any?>> = emptyList()): Artifact =
         Artifact.builder()
             .artifactId(UUID.randomUUID().toString())
             .name("agent-reply")
-            .parts(replyParts(reply))
+            .parts(replyParts(reply, surface))
             .build()
 
     fun text(parts: List<Part<*>>): String =
@@ -50,18 +60,21 @@ object A2aProtocol {
      * The reply of an agent in a task: the latest status message while the task waits
      * for input, the last artifact once it completed.
      */
-    fun readReply(task: Task): AgentReply {
-        val parts = when (task.status().state()) {
+    fun readReply(task: Task): AgentReply = readReply(replyParts(task))
+
+    /** The A2UI messages of the reply in a task, empty if the agent sent no surface. */
+    fun readSurface(task: Task): List<Map<String, Any?>> = A2ui.messages(replyParts(task))
+
+    private fun replyParts(task: Task): List<Part<*>> =
+        when (task.status().state()) {
             TaskState.TASK_STATE_INPUT_REQUIRED -> task.status().message()?.parts()
             TaskState.TASK_STATE_COMPLETED -> task.artifacts()?.lastOrNull()?.parts()
             else -> null
         } ?: throw IllegalStateException("Task ${task.id()} has no reply in state ${task.status().state()}")
-        return readReply(parts)
-    }
 
     /** The [AgentReply] in the data part of a reply. */
     fun readReply(parts: List<Part<*>>): AgentReply {
-        val data = parts.filterIsInstance<DataPart>().lastOrNull()
+        val data = parts.filterIsInstance<DataPart>().lastOrNull { it.metadata() == AGENT_REPLY_METADATA }
             ?: throw IllegalStateException("The reply has no agent reply data")
         return objectMapper.convertValue(data.data(), AgentReply::class.java)
     }

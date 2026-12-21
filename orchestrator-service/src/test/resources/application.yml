@@ -15,7 +15,7 @@ spring:
         version: 0.1.0
         protocol: STREAMABLE
         capabilities:
-          resource: false
+          resource: true
           prompt: false
           completion: false
         streamable-http:
