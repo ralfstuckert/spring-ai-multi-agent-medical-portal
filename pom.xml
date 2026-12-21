@@ -31,8 +31,7 @@
         <java.version>25</java.version>
         <spring-ai.version>2.1.1</spring-ai.version>
         <spring-ai-agent.version>0.8.1</spring-ai-agent.version>
-        <a2a.sdk.version>0.3.3.Final</a2a.sdk.version>
-        <protobuf.version>4.31.1</protobuf.version>
+        <a2a.sdk.version>1.4.0.Final</a2a.sdk.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>
         <kotlin.compiler.incremental>true</kotlin.compiler.incremental>
@@ -105,5 +104,29 @@
                 </plugin>
             </plugins>
         </pluginManagement>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>ban-a2a-sdk-0.3</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <!-- A2A 0.3 SDK, replaced by org.a2aproject.sdk (A2A 1.0) -->
+                                        <exclude>io.github.a2asdk</exclude>
+                                    </excludes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

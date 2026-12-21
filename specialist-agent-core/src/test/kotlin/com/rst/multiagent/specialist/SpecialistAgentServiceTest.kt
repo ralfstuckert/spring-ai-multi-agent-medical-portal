@@ -1,6 +1,6 @@
 package com.rst.multiagent.specialist
 
-import com.rst.multiagent.shared.A2AEnvelope
+import com.rst.multiagent.shared.A2aProtocol
 import com.rst.multiagent.shared.AgentReply
 import com.rst.multiagent.shared.AppointmentSearchRequest
 import com.rst.multiagent.shared.BookingConfirmation
@@ -13,10 +13,14 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.a2aproject.sdk.spec.Part
+import org.a2aproject.sdk.spec.TextPart
+import org.springframework.ai.agent.InteractionRequiredException
 import org.springframework.ai.agent.ResumeState
 import org.springframework.ai.agent.RunIdentification
 import org.springframework.ai.agent.checkpoint.CheckpointStore
 import tools.jackson.databind.json.JsonMapper
+import java.util.UUID
 
 class SpecialistAgentServiceTest {
 
@@ -31,8 +35,8 @@ class SpecialistAgentServiceTest {
         providerAName: String,
         providerBName: String,
     ) {
-        val service = newService(specialty, doctorLabel, providerAName, providerBName, JsonTextCheckpointStore())
-        fun say(text: String): AgentReply = service.handle(A2AEnvelope(specialty, text))
+        val client = TaskClient { newService(specialty, doctorLabel, providerAName, providerBName, it) }
+        fun say(text: String): AgentReply = client.say(text)
 
         val searchReply = say("Morgen $doctorLabel in Berlin")
         assertEquals(WorkflowPhase.SEARCH_RESULTS_READY, searchReply.workflowState.phase)
@@ -53,32 +57,35 @@ class SpecialistAgentServiceTest {
 
     @Test
     fun `continues the dialog after a restart`() {
-        val store = JsonTextCheckpointStore()
-        // Every message is handled by a new service, like after a restart
-        fun say(text: String): AgentReply = newService(store = store).handle(A2AEnvelope("restart", text))
+        val client = TaskClient(newServicePerMessage = true) { newService(store = it) }
 
-        assertTrue(say("Morgen Zahnarzt in Berlin").assistantMessage.contains("4 Zahnarztoptionen"))
-        assertEquals(WorkflowPhase.AWAITING_CONFIRMATION, say("2").workflowState.phase)
-        assertEquals("BOOK-B-1", say("ja").booking?.reference)
-        assertEquals("restart", store.rows.keys.single())
+        assertTrue(client.say("Morgen Zahnarzt in Berlin").assistantMessage.contains("4 Zahnarztoptionen"))
+        assertEquals(WorkflowPhase.AWAITING_CONFIRMATION, client.say("2").workflowState.phase)
+        val taskId = client.taskId
+        assertEquals(setOf(taskId), client.store.rows.keys)
+        assertEquals("BOOK-B-1", client.say("ja").booking?.reference)
+        // The completed run no longer needs its snapshot
+        assertTrue(client.store.rows.isEmpty())
     }
 
     @Test
-    fun `books another option from the same list after a booking`() {
-        val service = newService()
-        fun say(text: String): AgentReply = service.handle(A2AEnvelope("rebook", text))
+    fun `starts a new dialog after a booking`() {
+        val client = TaskClient { newService(store = it) }
 
-        say("Morgen Zahnarzt in Berlin")
-        say("1")
-        assertEquals("BOOK-A-1", say("ja").booking?.reference)
-        assertEquals(WorkflowPhase.AWAITING_CONFIRMATION, say("4").workflowState.phase)
-        assertEquals("BOOK-B-2", say("ja").booking?.reference)
+        client.say("Morgen Zahnarzt in Berlin")
+        client.say("1")
+        assertEquals("BOOK-A-1", client.say("ja").booking?.reference)
+        assertEquals(null, client.taskId)
+
+        val next = client.say("4")
+        assertEquals(WorkflowPhase.COLLECTING_REQUIREMENTS, next.workflowState.phase)
+        assertTrue(next.assistantMessage.startsWith("Mir fehlen noch: Stadt, Datum."))
     }
 
     @Test
     fun `stays at the current step on unclear input`() {
-        val service = newService()
-        fun say(text: String): AgentReply = service.handle(A2AEnvelope("unclear", text))
+        val client = TaskClient { newService(store = it) }
+        fun say(text: String): AgentReply = client.say(text)
 
         assertTrue(say("Hallo").assistantMessage.startsWith("Mir fehlen noch: Stadt, Datum."))
         assertTrue(say("in Berlin").assistantMessage.startsWith("Mir fehlen noch: Datum."))
@@ -136,6 +143,45 @@ class SpecialistAgentServiceTest {
         )
 
         override fun book(optionId: String): BookingConfirmation = BookingConfirmation("BOOK-$optionId", "Booked $optionId")
+    }
+
+    /**
+     * Plays the A2A client and server around the dialog: starts a run per task, resumes
+     * it while the task waits for input, and starts a new task once a run completed.
+     */
+    private class TaskClient(
+        private val newServicePerMessage: Boolean = false,
+        private val serviceFactory: (CheckpointStore) -> SpecialistAgentService,
+    ) {
+        val store = JsonTextCheckpointStore()
+        private var service = serviceFactory(store)
+        var taskId: String? = null
+            private set
+
+        fun say(text: String): AgentReply {
+            if (newServicePerMessage) {
+                service = serviceFactory(store)
+            }
+            val parts: List<Part<*>> = listOf(TextPart(text, null))
+            val waitingTask = taskId
+            return try {
+                val artifacts = if (waitingTask != null) {
+                    service.dialog.resumeResult(RunIdentification(CONTEXT_ID, waitingTask), parts).output()
+                } else {
+                    service.dialog.result(parts, RunIdentification(CONTEXT_ID, UUID.randomUUID().toString())).output()
+                }
+                taskId = null
+                A2aProtocol.readReply(artifacts.last().parts())
+            } catch (interruption: InteractionRequiredException) {
+                taskId = interruption.runId.runId()
+                @Suppress("UNCHECKED_CAST")
+                A2aProtocol.readReply(interruption.payload as List<Part<*>>)
+            }
+        }
+
+        companion object {
+            const val CONTEXT_ID = "conversation-1"
+        }
     }
 
     /** Keeps snapshots only as JSON text, like the database column does. */

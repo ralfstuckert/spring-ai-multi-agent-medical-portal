@@ -1,12 +1,8 @@
 package com.rst.multiagent.playground
 
-import com.rst.multiagent.shared.A2AEnvelope
-import com.rst.multiagent.shared.A2aSdkSupport
-import com.rst.multiagent.shared.ConversationChannel
-import io.a2a.client.http.A2ACardResolver
-import io.a2a.client.transport.rest.RestTransport
-import io.a2a.client.transport.spi.interceptors.ClientCallContext
-import io.a2a.spec.MessageSendParams
+import com.rst.multiagent.shared.A2aProtocol
+import com.rst.multiagent.shared.A2aRestClient
+import org.a2aproject.sdk.spec.TaskState
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.SpringApplication
@@ -40,16 +36,16 @@ class PlaygroundRunner(
 
         val conversationId = args.getOptionValues("conversation-id")?.firstOrNull() ?: UUID.randomUUID().toString()
         val initialMessage = args.getOptionValues("message")?.firstOrNull()
-        val card = A2ACardResolver(agentUrl).agentCard
-        val transport = RestTransport(card)
+        val client = A2aRestClient(A2aRestClient.discover(agentUrl))
+        val card = client.agentCard
 
         println("Agent: ${card.name()} -> ${card.description()}")
-        println("URL: ${card.url()}")
+        println("URL: ${card.supportedInterfaces().joinToString { "${it.url()} (${it.protocolBinding()} ${it.protocolVersion()})" }}")
         println("Conversation: $conversationId")
 
         if (!initialMessage.isNullOrBlank()) {
-            sendOnce(transport, conversationId, initialMessage)
-            transport.close()
+            sendOnce(client, conversationId, initialMessage)
+            client.close()
             exit()
             return
         }
@@ -64,35 +60,26 @@ class PlaygroundRunner(
             if (line.isBlank()) {
                 continue
             }
-            sendOnce(transport, conversationId, line)
+            sendOnce(client, conversationId, line)
         }
 
-        transport.close()
+        client.close()
         exit()
     }
 
+    /** The task waiting for the next message; a new task begins once it completed. */
+    private var waitingTaskId: String? = null
+
     private fun sendOnce(
-        transport: RestTransport,
+        client: A2aRestClient,
         conversationId: String,
         message: String,
     ) {
-        val reply = A2aSdkSupport.toAgentReply(
-            transport.sendMessage(
-                MessageSendParams(
-                    A2aSdkSupport.toSdkMessage(
-                        A2AEnvelope(
-                            conversationId = conversationId,
-                            latestUserMessage = message,
-                            channel = ConversationChannel.REST,
-                        ),
-                    ),
-                    null,
-                    emptyMap(),
-                ),
-                ClientCallContext(emptyMap<String, Any>(), emptyMap<String, String>()),
-            ),
-        )
+        val task = client.send(message, conversationId, waitingTaskId)
+        val reply = A2aProtocol.readReply(task)
+        waitingTaskId = task.id().takeIf { task.status().state() == TaskState.TASK_STATE_INPUT_REQUIRED }
 
+        println("task> ${task.id()} | ${task.status().state()}")
         println("assistant> ${reply.assistantMessage}")
         if (reply.recommendations.isNotEmpty()) {
             reply.recommendations.forEachIndexed { index, option ->

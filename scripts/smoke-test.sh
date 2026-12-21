@@ -356,10 +356,50 @@ ophthalmologist_card="$(curl -fsS http://localhost:8082/.well-known/agent-card.j
 orchestrator_root="$(curl -fsS http://localhost:8080/)"
 assert_json_equals "$dentist_card" "name" "dentist-agent-service"
 assert_json_equals "$ophthalmologist_card" "name" "ophthalmologist-agent-service"
+for card in "$dentist_card" "$ophthalmologist_card"; do
+  assert_json_equals "$card" "supportedInterfaces.0.protocolBinding" "HTTP+JSON"
+  assert_json_equals "$card" "supportedInterfaces.0.protocolVersion" "1.0"
+done
 assert_contains "$orchestrator_root" "orchestrator-mcp-server"
 assert_contains "$orchestrator_root" "/mcp"
 check_mcp_preflight
-log "A2A-AgentCards sind erreichbar."
+log "A2A-1.0-AgentCards sind erreichbar."
+
+a2a_send() {
+  local base_url="$1"
+  local context_id="$2"
+  local task_id="$3"
+  local text="$4"
+  local payload
+
+  payload="$(python3 - "$context_id" "$task_id" "$text" <<'PY'
+import json
+import sys
+import uuid
+
+context_id, task_id, text = sys.argv[1:4]
+message = {"messageId": str(uuid.uuid4()), "contextId": context_id, "role": "ROLE_USER", "parts": [{"text": text}]}
+if task_id:
+    message["taskId"] = task_id
+print(json.dumps({"message": message}, ensure_ascii=False))
+PY
+)"
+  # Without this header an A2A 1.0 server treats the request as protocol version 0.3
+  curl -fsS -H 'Content-Type: application/json' -H 'A2A-Version: 1.0' -d "$payload" "${base_url%/}/message:send" \
+    || fail "A2A-Nachricht an $base_url fehlgeschlagen"
+}
+
+a2a_context="smoke-a2a-$(date +%s)"
+a2a_search="$(a2a_send http://localhost:8081 "$a2a_context" "" "Morgen Zahnarzt in Berlin")"
+assert_json_equals "$a2a_search" "task.status.state" "TASK_STATE_INPUT_REQUIRED"
+a2a_task_id="$(printf '%s' "$a2a_search" | json_get "task.id")"
+a2a_selection="$(a2a_send http://localhost:8081 "$a2a_context" "$a2a_task_id" "1")"
+assert_json_equals "$a2a_selection" "task.id" "$a2a_task_id"
+assert_json_equals "$a2a_selection" "task.status.state" "TASK_STATE_INPUT_REQUIRED"
+a2a_booking="$(a2a_send http://localhost:8081 "$a2a_context" "$a2a_task_id" "ja")"
+assert_json_equals "$a2a_booking" "task.status.state" "TASK_STATE_COMPLETED"
+assert_contains "$a2a_booking" "DEN-PROV-A-DPA-1"
+log "A2A-Task direkt am Dentist-Agent bis zur Buchung abgeschlossen."
 
 dentist_conversation="$(post_json "http://localhost:8080/api/conversations")"
 assert_json_not_empty "$dentist_conversation" "conversationId"

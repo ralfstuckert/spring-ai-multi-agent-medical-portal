@@ -2,7 +2,7 @@ package com.rst.multiagent.orchestrator
 
 import com.rst.multiagent.shared.ConversationSnapshot
 import com.rst.multiagent.shared.KnownFact
-import io.a2a.spec.AgentCard
+import org.a2aproject.sdk.spec.AgentCard
 import org.springframework.ai.chat.client.ChatClient
 import org.springframework.ai.chat.model.ChatModel
 import org.springframework.ai.converter.BeanOutputConverter
@@ -92,7 +92,7 @@ class LlmConversationAgentRouter(
         buildString {
             append("- name: ").append(card.name()).append('\n')
             append("  description: ").append(card.description()).append('\n')
-            append("  url: ").append(card.url()).append('\n')
+            append("  url: ").append(card.supportedInterfaces().firstOrNull()?.url()).append('\n')
             append("  skills:\n")
             if (card.skills().isEmpty()) {
                 append("    - none declared")

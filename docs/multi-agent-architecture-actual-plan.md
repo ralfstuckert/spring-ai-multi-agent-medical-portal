@@ -63,23 +63,11 @@ flowchart LR
 
 ### A2A-Stack
 
-- Der aktuelle A2A-Stack nutzt direkt `io.github.a2asdk`.
-- Auf Client-Seite verwendet der Orchestrator:
-  - `A2ACardResolver`
-  - `RestTransport`
-  - `MessageSendParams`
-- Auf Server-Seite exponieren Travel und Medical ihre A2A-Endpunkte über Spring MVC Controller und rendern die Standard-A2A-HTTP-Responses selbst.
-- Die A2A-Wire-Grenze nutzt die SDK-Standardtypen aus `io.a2a.spec.*` und die standardisierten `/v1/...`-REST-Pfade.
-
-### A2A-Parsing-Workaround
-
-- Ausgehende A2A-HTTP-JSON-Payloads werden standardkonform über `ProtoUtils.ToProto` gerendert.
-- Eingehende Standard-Request-Payloads werden im Server aktuell manuell in `MessageSendParams` gemappt.
-- Grund ist ein reproduzierbares SDK-Verhalten bei `ProtoUtils.FromProto` für verschachtelte `data`-Payloads und verschachtelte Task-Metadaten.
-- Der Nachweis liegt in:
-  - [A2aSdkProtoUtilsIssueReproTest.kt](/Users/rst/git/rst-spring-ai-multi-agent/shared-kernel/src/test/kotlin/com/rst/multiagent/shared/A2aSdkProtoUtilsIssueReproTest.kt)
-  - [a2a-sdk-proto-utils-issue-draft.md](/Users/rst/git/rst-spring-ai-multi-agent/docs/a2a-sdk-proto-utils-issue-draft.md)
-- Die öffentliche Wire-Form bleibt trotzdem Standard-A2A HTTP+JSON.
+- Die Fachagenten sprechen A2A 1.0 über HTTP+JSON mit dem A2A-SDK 1.4 (`org.a2aproject.sdk`).
+- Auf Server-Seite stellt der A2A-Server von Spring AI Agent den Dialog-Graph bereit (`SpecialistA2aConfiguration`). Ein Dialog ist ein A2A-Task, der bei jeder Rückfrage auf `TASK_STATE_INPUT_REQUIRED` wartet und mit der Buchung abgeschlossen ist. Die Tasks liegen in Postgres (`JdbcTaskStore`, Tabelle `a2a_tasks`).
+- Antworten bestehen aus einem Text-Part und einem Daten-Part mit der `AgentReply` (`A2aProtocol` in `shared-kernel`).
+- Auf Client-Seite nutzen Orchestrator und Playground `A2aRestClient`, eine dünne Hülle um `A2ACardResolver` und `RestTransport` des SDK. Der Orchestrator merkt sich die ID des wartenden Tasks im `workflowState.context` der Unterhaltung.
+- Das SDK 0.3 (`io.github.a2asdk`) und der Workaround für sein `ProtoUtils`-Parsing sind entfernt; der Maven Enforcer verhindert, dass es wieder in den Build gelangt.
 
 ### Kundenseitige Live-Updates
 
