@@ -10,6 +10,9 @@ import com.rst.multiagent.shared.RecommendationOption
 import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.shared.WorkflowState
 import io.a2a.spec.AgentCard
+import io.modelcontextprotocol.client.McpClient
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport
+import io.modelcontextprotocol.spec.McpSchema
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -222,6 +225,23 @@ class ConversationControllerIntegrationTest(
         val structuredContent = stateResult["structuredContent"] as Map<*, *>
 
         assertEquals(conversationId, structuredContent["conversationId"])
+    }
+
+    @Test
+    fun `reports failed mcp tool calls as readable error results`() {
+        val transport = HttpClientStreamableHttpTransport.builder("http://localhost:$port/mcp").build()
+
+        McpClient.sync(transport).build().use { client ->
+            client.initialize()
+
+            val result = client.callTool(
+                McpSchema.CallToolRequest("get_conversation_state", mapOf("conversationId" to "unknown-id")),
+            )
+
+            assertEquals(true, result.isError())
+            val text = (result.content().single() as McpSchema.TextContent).text()
+            assertTrue(text.contains("unknown-id"))
+        }
     }
 
     private fun ResponseEntity<*>.headerValue(name: String): String =

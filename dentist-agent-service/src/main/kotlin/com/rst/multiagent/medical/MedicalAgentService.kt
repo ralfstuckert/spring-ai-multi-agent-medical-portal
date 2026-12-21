@@ -223,11 +223,13 @@ class DentistAgentService(
         specialty: String,
     ): List<RecommendationOption> =
         map { client ->
-            CompletableFuture.supplyAsync {
+            // Virtual threads inherit the caller's class loader; common pool threads cannot see
+            // libraries nested in an executable JAR, which the MCP client loads via ServiceLoader.
+            CompletableFuture.supplyAsync({
                 client.search(request).options.map { option ->
                     option.ensureProvider(client, specialty)
                 }
-            }
+            }, Thread::startVirtualThread)
         }.flatMap { it.join() }
             .sortedWith(compareBy<RecommendationOption> { it.start }.thenBy { it.providerName }.thenBy { it.id })
 
