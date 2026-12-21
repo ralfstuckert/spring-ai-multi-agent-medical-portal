@@ -1,7 +1,5 @@
 package com.rst.multiagent.orchestrator
 
-import com.rst.multiagent.shared.A2ui
-import com.rst.multiagent.shared.AppointmentActions
 import com.rst.multiagent.shared.ConversationChannel
 import com.rst.multiagent.shared.ConversationMessage
 import com.rst.multiagent.shared.ConversationSnapshot
@@ -80,24 +78,6 @@ class ConversationOrchestratorService(
                     a2aAgentClient.send(agentName, existing.conversationId, userMessage, waitingTask, ui)
                 }
             }
-        }
-    }
-
-    /**
-     * Passes a click on the surface of the assigned agent to that agent, without routing;
-     * the history shows the input the click stands for.
-     */
-    fun click(conversationId: String, action: A2ui.Action, surfaceId: String?): StepOutcome {
-        val existing = getConversation(conversationId)
-        if (existing.status == ConversationStatus.CANCELLED) return StepOutcome(cancelledResult(existing))
-        val agentName = existing.route
-            ?: throw IllegalArgumentException("Conversation $conversationId has no assigned agent yet")
-
-        val userAppended = existing.copy(
-            messages = existing.messages + ConversationMessage(MessageRole.USER, AppointmentActions.text(action)),
-        )
-        return delegate(existing, userAppended, agentName) { waitingTask ->
-            a2aAgentClient.sendAction(agentName, conversationId, action, surfaceId ?: "appointment-$waitingTask", waitingTask)
         }
     }
 

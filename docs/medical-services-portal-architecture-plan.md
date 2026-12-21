@@ -1,6 +1,6 @@
 # Medical Services Portal Architecture Plan
 
-Dieses Dokument beschreibt das neue Zielbild zusätzlich zu den bestehenden Architekturplänen. Die bisherigen Dokumente [multi-agent-architecture-plan.md](/Users/rst/git/rst-spring-ai-multi-agent/docs/multi-agent-architecture-plan.md) und [multi-agent-architecture-actual-plan.md](/Users/rst/git/rst-spring-ai-multi-agent/docs/multi-agent-architecture-actual-plan.md) bleiben unverändert als historische beziehungsweise aktuelle Referenz erhalten.
+Dieses Dokument beschreibt das neue Zielbild zusätzlich zu den bestehenden Architekturplänen. Die bisherigen Dokumente [multi-agent-architecture-plan.md](multi-agent-architecture-plan.md) und [multi-agent-architecture-actual-plan.md](multi-agent-architecture-actual-plan.md) bleiben unverändert als historische beziehungsweise aktuelle Referenz erhalten.
 
 ## Zielbild
 
@@ -18,11 +18,24 @@ Dieses Dokument beschreibt das neue Zielbild zusätzlich zu den bestehenden Arch
 
 ```mermaid
 flowchart LR
-    Patient["Patient<br/>REST / SSE / MCP"] --> Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]
-    ChatGPT["ChatGPT / Developer Mode"] <--> |MCP| Portal
+    Patient["Patient"]
 
-    Portal -->|A2A HTTP+JSON| DentistAgent["dentist-agent-service<br/>A2A server<br/>provider aggregation"]
-    Portal -->|A2A HTTP+JSON| OphAgent["ophthalmologist-agent-service<br/>A2A server<br/>provider aggregation"]
+    subgraph Host["MCP-Host: ChatGPT / MCPJam"]
+        HostLLM["Sprachmodell des Hosts"]
+        App["MCP App ui://medical-portal/appointment<br/>A2UI-Renderer im iframe"]
+    end
+
+    Patient -->|Chat| HostLLM
+    Patient -->|Klick| App
+    App -->|"ui/message: Ich wähle Option 2."| HostLLM
+    HostLLM <-->|"MCP conversation_step"| Portal
+    Portal -->|"Tool-Ergebnis mit a2ui:// Ressource"| App
+    Patient -.->|REST / SSE| Portal
+
+    Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]
+
+    Portal -->|"A2A HTTP+JSON<br/>mit A2UI-Erweiterung"| DentistAgent["dentist-agent-service<br/>A2A server, A2UI-Oberflächen<br/>provider aggregation"]
+    Portal -->|"A2A HTTP+JSON<br/>mit A2UI-Erweiterung"| OphAgent["ophthalmologist-agent-service<br/>A2A server, A2UI-Oberflächen<br/>provider aggregation"]
 
     subgraph Dentists["Dentist providers"]
         DentistAgent -->|MCP| DentistA["dentist-provider-a-mcp-mock"]
@@ -42,7 +55,18 @@ flowchart LR
     OphAgent --> PgOph[("Postgres schema ophthalmologist")]
 ```
 
-Die editierbare Mermaid-Quelle liegt zusätzlich in [medical-portal-architecture.mmd](/Users/rst/git/rst-spring-ai-multi-agent/docs/medical-portal-architecture.mmd).
+Die editierbare Mermaid-Quelle liegt zusätzlich in [medical-portal-architecture.mmd](medical-portal-architecture.mmd).
+
+## Oberflächen mit A2UI
+
+Die Fachagenten beschreiben jeden Schritt des Dialogs zusätzlich als A2UI-1.0-Oberfläche im Basis-Katalog: Optionen mit „Wählen“, die vorgemerkte Option mit „Buchen“ und „Andere Option“, die Buchung mit Referenz. Sie senden die Oberfläche nur, wenn der Aufrufer in seiner A2A-Nachricht ankündigt, dass er A2UI darstellen kann.
+
+- Der Orchestrator kündigt A2UI nur an, wenn der MCP-Client MCP Apps unterstützt. Er legt die Oberfläche als eingebettete Ressource `a2ui://medical-portal/surface` (`application/a2ui+json`, `audience: ["user"]`) ins Ergebnis von `conversation_step`.
+- Die MCP App `ui://medical-portal/appointment` stellt die Oberfläche im Host dar. Sie kennt weder Fachgebiete noch Dialog.
+- Ein Klick schickt dem Host per `ui/message` eine Nachricht im Namen des Patienten. Den Text legt der Fachagent im Feld `message` der Aktion fest. Das Modell des Hosts führt den Dialog damit über `conversation_step` fort und kennt so jeden Schritt.
+- Zwischen Orchestrator und Agent können Klicks auch als A2UI-Aktion über A2A gehen. Der Agent behandelt sie wie die entsprechende Texteingabe.
+
+Bewertung und Messungen: [a2ui-evaluation.md](a2ui-evaluation.md).
 
 ## Fachliche Verantwortung
 

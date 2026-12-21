@@ -8,8 +8,8 @@ import "@a2ui/lit";
 /** Media type of A2UI messages in a tool result. */
 const A2UI_MIME_TYPE = "application/a2ui+json";
 
-/** Tool of the portal that takes a click of the patient; only the app may call it. */
-const ACTION_TOOL = "conversation_action";
+/** Field in the context of an action with the message a click sends as the patient. */
+const MESSAGE_FIELD = "message";
 
 type Content = { type: string; resource?: { mimeType?: string; text?: string } };
 type ToolResult = { content?: Content[]; structuredContent?: Record<string, unknown>; isError?: boolean };
@@ -17,37 +17,37 @@ type A2uiMessage = { createSurface?: { surfaceId: string }; [key: string]: unkno
 
 const surfaceElement = document.getElementById("surface")!;
 const statusElement = document.getElementById("status")!;
-let conversationId: string | undefined;
-
 const app = new App({ name: "medical-portal-appointment", version: "0.1.0" });
 
+/**
+ * A click sends the message the agent put on the button as the patient through the host:
+ * the model of the host then continues the dialog with `conversation_step` and knows
+ * every step. A view takes one click; the reply comes as a new view.
+ */
 const processor = new MessageProcessor([basicCatalog], async (action) => {
-  if (!conversationId) {
+  const text = (action.context as Record<string, unknown> | undefined)?.[MESSAGE_FIELD];
+  if (typeof text !== "string") {
     return;
   }
-  // One click at a time: the surface waits for the reply of the agent
   surfaceElement.inert = true;
-  statusElement.textContent = "…";
+  statusElement.textContent = `Gesendet: ${text}`;
   try {
-    const result = (await app.callServerTool({
-      name: ACTION_TOOL,
-      arguments: { conversationId, action: action.name, context: action.context ?? {}, surfaceId: action.surfaceId },
-    })) as ToolResult;
-    applyToolResult(result);
-    statusElement.textContent = "";
+    const result = app.getHostCapabilities()?.message
+      ? await app.sendMessage({ role: "user", content: [{ type: "text", text }] })
+      : { isError: true };
+    if (!result.isError) {
+      return;
+    }
   } catch (error) {
-    statusElement.textContent = `Fehler: ${String(error)}`;
-  } finally {
-    surfaceElement.inert = false;
+    console.warn("Message not sent", error);
   }
+  // Without messages of the app the patient types the answer
+  statusElement.textContent = `Bitte im Chat schreiben: „${text}“`;
+  surfaceElement.inert = false;
 });
 
 /** Shows the A2UI surface of a tool result; each new surface replaces the shown one. */
 function applyToolResult(result: ToolResult) {
-  const id = result.structuredContent?.["conversationId"];
-  if (typeof id === "string") {
-    conversationId = id;
-  }
   for (const block of result.content ?? []) {
     if (block.type !== "resource" || block.resource?.mimeType !== A2UI_MIME_TYPE || !block.resource.text) {
       continue;
@@ -71,6 +71,9 @@ function show(surfaceId: string) {
   const element = document.createElement("a2ui-surface") as HTMLElement & { surface: unknown };
   element.surface = processor.model.getSurface(surfaceId);
   surfaceElement.replaceChildren(element);
+  // A host that reuses the view for the reply makes it clickable again
+  surfaceElement.inert = false;
+  statusElement.textContent = "";
 }
 
 app.ontoolresult = (params) => applyToolResult(params as ToolResult);

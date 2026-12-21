@@ -23,11 +23,8 @@ object McpAppSupport {
     private val objectMapper = jacksonObjectMapper()
 
     /** `_meta` of a tool whose result the app shows; ChatGPT still reads its older alias. */
-    fun toolMeta(visibility: List<String>? = null): Map<String, Any> = mapOf(
-        "ui" to buildMap {
-            put("resourceUri", RESOURCE_URI)
-            visibility?.let { put("visibility", it) }
-        },
+    fun toolMeta(): Map<String, Any> = mapOf(
+        "ui" to mapOf("resourceUri" to RESOURCE_URI),
         "ui/resourceUri" to RESOURCE_URI,
         "openai/outputTemplate" to RESOURCE_URI,
     )
@@ -39,10 +36,14 @@ object McpAppSupport {
         return RESOURCE_MIME_TYPE in mimeTypes
     }
 
-    /** A2UI messages as embedded resource of a tool result, as the app expects them. */
+    /**
+     * A2UI messages as embedded resource of a tool result, as the app expects them. The
+     * audience tells hosts to keep the raw JSON out of the model context, as the A2UI guide
+     * for MCP recommends.
+     */
     fun a2uiContent(messages: List<Map<String, Any?>>): McpSchema.EmbeddedResource =
         McpSchema.EmbeddedResource(
-            null,
+            McpSchema.Annotations(listOf(McpSchema.Role.USER), null),
             McpSchema.TextResourceContents("a2ui://medical-portal/surface", A2UI_MIME_TYPE, objectMapper.writeValueAsString(messages), null),
         )
 }
