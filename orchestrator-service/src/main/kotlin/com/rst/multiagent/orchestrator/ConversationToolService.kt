@@ -128,12 +128,10 @@ class McpToolConfiguration {
                     val result = handler(request.arguments())
                     callToolResult(objectMapper, result)
                 }.getOrElse { exception ->
-                    McpSchema.CallToolResult(
-                        listOf(McpSchema.TextContent(exception.message ?: "Tool execution failed.")),
-                        true,
-                        null,
-                        null,
-                    )
+                    McpSchema.CallToolResult.builder()
+                        .addTextContent(exception.message ?: "Tool execution failed.")
+                        .isError(true)
+                        .build()
                 }
             }
             .build()
@@ -146,15 +144,20 @@ class McpToolConfiguration {
         required: List<String>,
         outputSchema: Map<String, Any>? = null,
         annotations: McpSchema.ToolAnnotations,
-    ): McpSchema.Tool =
-        McpSchema.Tool.builder()
-            .name(name)
+    ): McpSchema.Tool {
+        val inputSchema = mapOf(
+            "type" to "object",
+            "properties" to properties,
+            "required" to required,
+            "additionalProperties" to false,
+        )
+        return McpSchema.Tool.builder(name, inputSchema)
             .title(title)
             .description(description)
-            .inputSchema(McpSchema.JsonSchema("object", properties, required, false, null, null))
             .apply { outputSchema?.let(::outputSchema) }
             .annotations(annotations)
             .build()
+    }
 
     private fun stringProperty(description: String): Map<String, Any> = mapOf(
         "type" to "string",
@@ -176,11 +179,10 @@ class McpToolConfiguration {
     private fun callToolResult(objectMapper: ObjectMapper, result: Any): McpSchema.CallToolResult {
         val json = objectMapper.writeValueAsString(result)
         val structuredContent = objectMapper.readValue(json, Any::class.java)
-        return McpSchema.CallToolResult(
-            listOf(McpSchema.TextContent(json)),
-            false,
-            structuredContent,
-            null,
-        )
+        return McpSchema.CallToolResult.builder()
+            .addTextContent(json)
+            .structuredContent(structuredContent)
+            .isError(false)
+            .build()
     }
 }

@@ -8,3 +8,11 @@ spring:
     default-schema: dentist
     enabled: true
     schemas: dentist
+
+app:
+  specialist:
+    agent-name: dentist-agent-service
+    specialty: dentist
+    doctor-label: Zahnarzt
+    database-schema: dentist
+    providers: []

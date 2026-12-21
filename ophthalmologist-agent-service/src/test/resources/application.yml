@@ -8,3 +8,11 @@ spring:
     default-schema: ophthalmologist
     enabled: true
     schemas: ophthalmologist
+
+app:
+  specialist:
+    agent-name: ophthalmologist-agent-service
+    specialty: ophthalmologist
+    doctor-label: Augenarzt
+    database-schema: ophthalmologist
+    providers: []

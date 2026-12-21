@@ -1,0 +1,31 @@
+server:
+  port: 8095
+
+spring:
+  application:
+    name: ophthalmologist-provider-a-mcp-mock
+  ai:
+    mcp:
+      server:
+        name: ophthalmologist-provider-a-mcp-mock
+        instructions: Deterministic mock MCP server for ophthalmologist provider A appointment search and booking.
+
+app:
+  provider:
+    id: ophthalmologist-provider-a
+    name: Augenzentrum Nord
+    label: A
+    specialty: ophthalmologist
+    appointment-label: Augenarzttermin
+    reference-prefix: OPH-PROV-A
+    options:
+      - id: OPA-1
+        title: Augenzentrum
+        description: Sehtest und Vorsorgeuntersuchung
+        time: "08:30"
+        price-label: Kasse
+      - id: OPA-2
+        title: Vision Care
+        description: Nachmittagstermin mit OCT-Option
+        time: "14:20"
+        price-label: Kasse/Privat

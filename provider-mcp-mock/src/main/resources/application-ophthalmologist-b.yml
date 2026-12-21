@@ -1,0 +1,31 @@
+server:
+  port: 8096
+
+spring:
+  application:
+    name: ophthalmologist-provider-b-mcp-mock
+  ai:
+    mcp:
+      server:
+        name: ophthalmologist-provider-b-mcp-mock
+        instructions: Deterministic mock MCP server for ophthalmologist provider B appointment search and booking.
+
+app:
+  provider:
+    id: ophthalmologist-provider-b
+    name: Augenzentrum Süd
+    label: B
+    specialty: ophthalmologist
+    appointment-label: Augenarzttermin
+    reference-prefix: OPH-PROV-B
+    options:
+      - id: OPB-1
+        title: Augenpraxis
+        description: Mittagstermin für Routinekontrolle
+        time: "12:10"
+        price-label: Privat
+      - id: OPB-2
+        title: Sehzentrum
+        description: Abendtermin mit kurzer Wartezeit
+        time: "18:05"
+        price-label: Kasse/Privat

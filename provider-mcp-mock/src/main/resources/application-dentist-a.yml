@@ -1,0 +1,31 @@
+server:
+  port: 8093
+
+spring:
+  application:
+    name: dentist-provider-a-mcp-mock
+  ai:
+    mcp:
+      server:
+        name: dentist-provider-a-mcp-mock
+        instructions: Deterministic mock MCP server for dentist provider A appointment search and booking.
+
+app:
+  provider:
+    id: dentist-provider-a
+    name: Praxisverbund Zahn Nord
+    label: A
+    specialty: dentist
+    appointment-label: Zahnarzttermin
+    reference-prefix: DEN-PROV-A
+    options:
+      - id: DPA-1
+        title: Praxis Mitte
+        description: Kontrolltermin mit kurzer Wartezeit
+        time: "09:10"
+        price-label: Kasse
+      - id: DPA-2
+        title: Praxis Spreebogen
+        description: Nachmittagstermin mit digitalem Röntgen
+        time: "13:40"
+        price-label: Kasse/Privat

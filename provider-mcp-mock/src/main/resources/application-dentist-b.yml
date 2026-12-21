@@ -1,0 +1,31 @@
+server:
+  port: 8094
+
+spring:
+  application:
+    name: dentist-provider-b-mcp-mock
+  ai:
+    mcp:
+      server:
+        name: dentist-provider-b-mcp-mock
+        instructions: Deterministic mock MCP server for dentist provider B appointment search and booking.
+
+app:
+  provider:
+    id: dentist-provider-b
+    name: Praxisverbund Zahn Süd
+    label: B
+    specialty: dentist
+    appointment-label: Zahnarzttermin
+    reference-prefix: DEN-PROV-B
+    options:
+      - id: DPB-1
+        title: Dental Studio
+        description: Vormittagstermin mit Prophylaxeoption
+        time: "10:20"
+        price-label: Privat
+      - id: DPB-2
+        title: Zahnzentrum
+        description: Frühabendtermin mit kurzer Wartezeit
+        time: "17:15"
+        price-label: Kasse/Privat
