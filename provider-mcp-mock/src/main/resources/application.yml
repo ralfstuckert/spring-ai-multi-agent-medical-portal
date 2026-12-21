@@ -1,0 +1,12 @@
+spring:
+  ai:
+    mcp:
+      server:
+        version: 0.1.0
+        protocol: STREAMABLE
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
+        streamable-http:
+          mcp-endpoint: /mcp

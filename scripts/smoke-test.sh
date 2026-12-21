@@ -240,12 +240,13 @@ start_jar() {
   local module="$2"
   local log_file="$LOG_DIR/${name}.log"
   local jar_file
+  shift 2
 
   jar_file="$(find_boot_jar "$module")"
   [[ -n "$jar_file" ]] || fail "Kein ausführbares JAR für $module gefunden."
 
   log "Starte $name über $(basename "$jar_file") ..."
-  java -jar "$jar_file" >"$log_file" 2>&1 &
+  java -jar "$jar_file" "$@" >"$log_file" 2>&1 &
   PIDS+=("$!")
 }
 
@@ -333,10 +334,10 @@ log "Starte Postgres über docker compose ..."
 wait_for_postgres
 prepare_smoke_database
 
-start_jar dentist-provider-a-mcp-mock dentist-provider-a-mcp-mock
-start_jar dentist-provider-b-mcp-mock dentist-provider-b-mcp-mock
-start_jar ophthalmologist-provider-a-mcp-mock ophthalmologist-provider-a-mcp-mock
-start_jar ophthalmologist-provider-b-mcp-mock ophthalmologist-provider-b-mcp-mock
+start_jar dentist-provider-a-mcp-mock provider-mcp-mock --spring.profiles.active=dentist-a
+start_jar dentist-provider-b-mcp-mock provider-mcp-mock --spring.profiles.active=dentist-b
+start_jar ophthalmologist-provider-a-mcp-mock provider-mcp-mock --spring.profiles.active=ophthalmologist-a
+start_jar ophthalmologist-provider-b-mcp-mock provider-mcp-mock --spring.profiles.active=ophthalmologist-b
 start_jar dentist-agent-service dentist-agent-service
 start_jar ophthalmologist-agent-service ophthalmologist-agent-service
 start_jar orchestrator-service orchestrator-service

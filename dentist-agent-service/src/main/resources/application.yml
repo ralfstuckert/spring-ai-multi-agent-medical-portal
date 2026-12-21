@@ -21,6 +21,15 @@ management:
         include: health,info
 
 app:
-  dentist:
-    provider-a-mcp-url: http://localhost:8093/mcp
-    provider-b-mcp-url: http://localhost:8094/mcp
+  specialist:
+    agent-name: dentist-agent-service
+    specialty: dentist
+    doctor-label: Zahnarzt
+    database-schema: dentist
+    providers:
+      - id: dentist-provider-a
+        name: Praxisverbund Zahn Nord
+        mcp-url: http://localhost:8093/mcp
+      - id: dentist-provider-b
+        name: Praxisverbund Zahn Süd
+        mcp-url: http://localhost:8094/mcp

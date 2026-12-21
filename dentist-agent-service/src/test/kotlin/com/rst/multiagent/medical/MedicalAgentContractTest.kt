@@ -4,13 +4,11 @@ import com.rst.multiagent.shared.A2AEnvelope
 import com.rst.multiagent.shared.A2aSdkSupport
 import com.rst.multiagent.shared.AppointmentSearchRequest
 import com.rst.multiagent.shared.BookingConfirmation
-import com.rst.multiagent.shared.ConversationChannel
 import com.rst.multiagent.shared.RecommendationOption
 import com.rst.multiagent.shared.SearchResponse
-import com.rst.multiagent.shared.WorkflowPhase
-import com.rst.multiagent.shared.WorkflowState
+import com.rst.multiagent.specialist.ProviderCatalog
+import com.rst.multiagent.specialist.ProviderCatalogClient
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -25,89 +23,61 @@ import org.springframework.web.client.RestClient
 class DentistAgentContractTest(
     @LocalServerPort private val port: Int,
 ) {
+    private val client = RestClient.create("http://localhost:$port")
 
     @Test
     fun `exposes agent card and standard send endpoint`() {
-        val client = RestClient.create("http://localhost:$port")
-
         val card = client.get()
             .uri("/v1/card")
             .retrieve()
             .body(Map::class.java)
         assertEquals("dentist-agent-service", card?.get("name"))
 
-        val response = client.post()
+        val searchReply = send("Morgen Zahnarzt in Berlin")
+        assertTrue(searchReply.contains("\"task\""))
+        assertTrue(searchReply.contains("DEN-A-1"))
+
+        // The session is read back from the database
+        assertTrue(send("1").contains("AWAITING_CONFIRMATION"))
+    }
+
+    private fun send(text: String): String =
+        client.post()
             .uri("/v1/message:send")
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 A2aSdkSupport.toRestSendMessageRequestJson(
-                    A2AEnvelope(
-                        conversationId = "contract-dentist",
-                        latestUserMessage = "Morgen Zahnarzt in Berlin",
-                        workflowState = WorkflowState(phase = WorkflowPhase.ROUTING),
-                        knownFacts = emptyList(),
-                        channel = ConversationChannel.REST,
-                    ),
+                    A2AEnvelope(conversationId = "contract-dentist", latestUserMessage = text),
                 ),
             )
             .retrieve()
             .body(String::class.java)
-
-        assertNotNull(response)
-        assertTrue(response!!.contains("\"task\""))
-    }
+            .orEmpty()
 
     @TestConfiguration
     class TestConfig {
 
         @Bean
-        fun testProviderAClient(): DentistCatalogClient = object : DentistCatalogClient {
-            override val providerId: String = "dentist-provider-a"
-            override val providerName: String = "Praxisverbund Zahn Nord"
-
-            override fun search(request: AppointmentSearchRequest): SearchResponse = SearchResponse(
-                listOf(
-                    RecommendationOption("DEN-A-1", "Dentist A", "Checkup", "${request.appointmentDate} 11:00", "Kasse"),
-                    RecommendationOption("DEN-A-2", "Dentist A", "Checkup", "${request.appointmentDate} 13:00", "Kasse"),
-                ),
-            )
-
-            override fun book(optionId: String): BookingConfirmation = BookingConfirmation("BOOK-$optionId", "Booked")
-        }
-
-        @Bean
-        fun testProviderBClient(): DentistCatalogClient = object : DentistCatalogClient {
-            override val providerId: String = "dentist-provider-b"
-            override val providerName: String = "Praxisverbund Zahn Süd"
-
-            override fun search(request: AppointmentSearchRequest): SearchResponse = SearchResponse(
-                listOf(
-                    RecommendationOption("DEN-B-1", "Dentist B", "Checkup", "${request.appointmentDate} 12:00", "Privat"),
-                ),
-            )
-
-            override fun book(optionId: String): BookingConfirmation = BookingConfirmation("BOOK-$optionId", "Booked")
-        }
-
-        @Bean
         @Primary
-        fun testSessionRepository(): DentistSessionRepository = object : DentistSessionRepository {
-            private val sessions = mutableMapOf<String, DentistSession>()
-
-            override fun findByConversationId(conversationId: String): DentistSession? = sessions[conversationId]
-
-            override fun save(conversationId: String, session: DentistSession): DentistSession {
-                sessions[conversationId] = session
-                return session
-            }
+        fun testProviderCatalog(): ProviderCatalog = object : ProviderCatalog {
+            override val clients = listOf(
+                TestProviderClient("dentist-provider-a", "Praxisverbund Zahn Nord", "DEN-A-1", "11:00"),
+                TestProviderClient("dentist-provider-b", "Praxisverbund Zahn Süd", "DEN-B-1", "12:00"),
+            )
         }
+    }
 
-        @Bean
-        @Primary
-        fun testDentistAgentService(): DentistAgentService = DentistAgentService(
-            properties = DentistAgentProperties(),
-            dentistCatalogClients = listOf(testProviderAClient(), testProviderBClient()),
-            sessionRepository = testSessionRepository(),
+    private class TestProviderClient(
+        override val providerId: String,
+        override val providerName: String,
+        private val optionId: String,
+        private val time: String,
+    ) : ProviderCatalogClient {
+
+        override fun search(request: AppointmentSearchRequest): SearchResponse = SearchResponse(
+            listOf(RecommendationOption(optionId, "Praxis", "Checkup", "${request.appointmentDate} $time", "Kasse")),
         )
+
+        override fun book(optionId: String): BookingConfirmation = BookingConfirmation("BOOK-$optionId", "Booked")
     }
 }

@@ -19,13 +19,11 @@
 
     <modules>
         <module>shared-kernel</module>
+        <module>specialist-agent-core</module>
         <module>orchestrator-service</module>
         <module>dentist-agent-service</module>
         <module>ophthalmologist-agent-service</module>
-        <module>dentist-provider-a-mcp-mock</module>
-        <module>dentist-provider-b-mcp-mock</module>
-        <module>ophthalmologist-provider-a-mcp-mock</module>
-        <module>ophthalmologist-provider-b-mcp-mock</module>
+        <module>provider-mcp-mock</module>
         <module>a2a-playground</module>
     </modules>
 

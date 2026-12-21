@@ -235,7 +235,9 @@ class ConversationControllerIntegrationTest(
             client.initialize()
 
             val result = client.callTool(
-                McpSchema.CallToolRequest("get_conversation_state", mapOf("conversationId" to "unknown-id")),
+                McpSchema.CallToolRequest.builder("get_conversation_state")
+                    .arguments(mapOf("conversationId" to "unknown-id"))
+                    .build(),
             )
 
             assertEquals(true, result.isError())

@@ -1,0 +1,27 @@
+package com.rst.multiagent.specialist
+
+import org.springframework.boot.context.properties.ConfigurationProperties
+
+@ConfigurationProperties("app.specialist")
+data class SpecialistAgentProperties(
+    val agentName: String,
+    /** Technical name, part of the tool names of the providers, like `dentist`. */
+    val specialty: String,
+    /** German name used in replies, like `Zahnarzt`. */
+    val doctorLabel: String,
+    val databaseSchema: String,
+    val providers: List<ProviderProperties>,
+    val publicBaseUrl: String? = null,
+) {
+    init {
+        require(databaseSchema.matches(Regex("[a-z_]+"))) {
+            "app.specialist.database-schema may only contain lower case letters and underscores: $databaseSchema"
+        }
+    }
+}
+
+data class ProviderProperties(
+    val id: String,
+    val name: String,
+    val mcpUrl: String,
+)

@@ -21,6 +21,15 @@ management:
         include: health,info
 
 app:
-  ophthalmologist:
-    provider-a-mcp-url: http://localhost:8095/mcp
-    provider-b-mcp-url: http://localhost:8096/mcp
+  specialist:
+    agent-name: ophthalmologist-agent-service
+    specialty: ophthalmologist
+    doctor-label: Augenarzt
+    database-schema: ophthalmologist
+    providers:
+      - id: ophthalmologist-provider-a
+        name: Augenzentrum Nord
+        mcp-url: http://localhost:8095/mcp
+      - id: ophthalmologist-provider-b
+        name: Augenzentrum Süd
+        mcp-url: http://localhost:8096/mcp

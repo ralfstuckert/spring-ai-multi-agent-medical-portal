@@ -50,12 +50,10 @@ Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-p
 
 - `shared-kernel`: gemeinsame DTOs, Workflow-Modelle, A2A-Adapter und MCP-Schemata
 - `orchestrator-service`: REST/SSE/MCP-Einstieg, LLM-gestütztes Routing und Delegation an Fachagenten
-- `dentist-agent-service`: A2A-Fachagent für Zahnarzttermine mit Provider-Aggregation
-- `ophthalmologist-agent-service`: A2A-Fachagent für Augenarzttermine mit Provider-Aggregation
-- `dentist-provider-a-mcp-mock`: deterministischer Zahnarzt-Provider A
-- `dentist-provider-b-mcp-mock`: deterministischer Zahnarzt-Provider B
-- `ophthalmologist-provider-a-mcp-mock`: deterministischer Augenarzt-Provider A
-- `ophthalmologist-provider-b-mcp-mock`: deterministischer Augenarzt-Provider B
+- `specialist-agent-core`: gemeinsame Logik der Fachagenten; das Fachgebiet und die Provider kommen aus `app.specialist` in der `application.yml` des jeweiligen Dienstes
+- `dentist-agent-service`: A2A-Fachagent für Zahnarzttermine
+- `ophthalmologist-agent-service`: A2A-Fachagent für Augenarzttermine
+- `provider-mcp-mock`: deterministischer Provider-Mock, der je Profil einen anderen Provider darstellt (`dentist-a`, `dentist-b`, `ophthalmologist-a`, `ophthalmologist-b`)
 - `a2a-playground`: kleine CLI/Web-Hilfe für direkte A2A-Dialogtests ohne Orchestrator
 
 ## Ports
@@ -63,10 +61,10 @@ Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-p
 - `orchestrator-service`: `8080`
 - `dentist-agent-service`: `8081`
 - `ophthalmologist-agent-service`: `8082`
-- `dentist-provider-a-mcp-mock`: `8093`
-- `dentist-provider-b-mcp-mock`: `8094`
-- `ophthalmologist-provider-a-mcp-mock`: `8095`
-- `ophthalmologist-provider-b-mcp-mock`: `8096`
+- `dentist-provider-a-mcp-mock` (Profil `dentist-a`): `8093`
+- `dentist-provider-b-mcp-mock` (Profil `dentist-b`): `8094`
+- `ophthalmologist-provider-a-mcp-mock` (Profil `ophthalmologist-a`): `8095`
+- `ophthalmologist-provider-b-mcp-mock` (Profil `ophthalmologist-b`): `8096`
 
 ## Build und Tests
 
@@ -79,13 +77,11 @@ mvn clean test
 Gezielte Tests:
 
 ```bash
-mvn -pl orchestrator-service -am -Dtest=ConversationControllerIntegrationTest test
-mvn -pl dentist-agent-service -am -Dtest=DentistAgentContractTest test
-mvn -pl ophthalmologist-agent-service -am -Dtest=OphthalmologistAgentContractTest test
-mvn -pl dentist-provider-a-mcp-mock -am -Dtest=DentistMcpMockIntegrationTest test
-mvn -pl dentist-provider-b-mcp-mock -am -Dtest=DentistMcpMockIntegrationTest test
-mvn -pl ophthalmologist-provider-a-mcp-mock -am -Dtest=EyeMcpMockIntegrationTest test
-mvn -pl ophthalmologist-provider-b-mcp-mock -am -Dtest=EyeMcpMockIntegrationTest test
+mvn -pl orchestrator-service -am -Dtest=ConversationControllerIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl dentist-agent-service -am -Dtest=DentistAgentContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl ophthalmologist-agent-service -am -Dtest=OphthalmologistAgentContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl specialist-agent-core -am -Dtest=SpecialistAgentServiceTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl provider-mcp-mock -am -Dtest=ProviderMcpMockIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ## Lokale Voraussetzungen
@@ -114,13 +110,16 @@ Für echte Orchestrator-Routing-Entscheidungen wird zusätzlich ein `OPENAI_API_
 
 ## Lokaler Start
 
+Jeder Dienst läuft in einem eigenen Terminal. `mvn install` stellt vorher die gemeinsamen Module bereit.
+
 ```bash
 docker compose up -d postgres
+mvn install -DskipTests
 export OPENAI_API_KEY=<dein-key>
-mvn -pl dentist-provider-a-mcp-mock spring-boot:run
-mvn -pl dentist-provider-b-mcp-mock spring-boot:run
-mvn -pl ophthalmologist-provider-a-mcp-mock spring-boot:run
-mvn -pl ophthalmologist-provider-b-mcp-mock spring-boot:run
+mvn -pl provider-mcp-mock spring-boot:run -Dspring-boot.run.profiles=dentist-a
+mvn -pl provider-mcp-mock spring-boot:run -Dspring-boot.run.profiles=dentist-b
+mvn -pl provider-mcp-mock spring-boot:run -Dspring-boot.run.profiles=ophthalmologist-a
+mvn -pl provider-mcp-mock spring-boot:run -Dspring-boot.run.profiles=ophthalmologist-b
 mvn -pl dentist-agent-service spring-boot:run
 mvn -pl ophthalmologist-agent-service spring-boot:run
 mvn -pl orchestrator-service spring-boot:run
