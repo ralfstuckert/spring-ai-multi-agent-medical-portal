@@ -14,6 +14,16 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.springframework.experimental.ai</groupId>
+            <artifactId>spring-ai-agent</artifactId>
+            <version>${spring-ai-agent.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.experimental.ai</groupId>
+            <artifactId>spring-ai-agent-checkpoint</artifactId>
+            <version>${spring-ai-agent.version}</version>
+        </dependency>
+        <dependency>
             <groupId>com.rst.multiagent</groupId>
             <artifactId>shared-kernel</artifactId>
             <version>${project.version}</version>
