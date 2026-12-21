@@ -1,6 +1,7 @@
 package com.rst.multiagent.medical
 
 import com.rst.multiagent.shared.A2aProtocol
+import com.rst.multiagent.shared.A2ui
 import com.rst.multiagent.shared.A2aRestClient
 import com.rst.multiagent.shared.AppointmentSearchRequest
 import com.rst.multiagent.shared.BookingConfirmation
@@ -51,6 +52,23 @@ class OphthalmologistAgentContractTest(
         assertEquals("HTTP+JSON", supportedInterface.protocolBinding())
         assertEquals("1.0", supportedInterface.protocolVersion())
         assertEquals(baseUrl, supportedInterface.url())
+        assertEquals(A2ui.EXTENSION_URI, card.capabilities().extensions()!!.single().uri())
+    }
+
+    @Test
+    fun `books by clicks on the surfaces`() {
+        A2aRestClient(A2aRestClient.discover(baseUrl)).use { client ->
+            val search = client.send("Morgen Augenarzt in Berlin", "contract-eye-click", ui = true)
+            val surfaceId = (A2aProtocol.readSurface(search).single()["createSurface"] as Map<*, *>)["surfaceId"] as String
+            assertEquals("appointment-${search.id()}", surfaceId)
+
+            client.sendAction(A2ui.Action("select_option", mapOf("number" to 1)), surfaceId, "contract-eye-click", search.id())
+            val booking = client.sendAction(A2ui.Action("confirm_booking", emptyMap()), surfaceId, "contract-eye-click", search.id())
+
+            assertEquals(TaskState.TASK_STATE_COMPLETED, booking.status().state())
+            assertTrue(A2aProtocol.readSurface(booking).isNotEmpty())
+            assertTrue(A2aProtocol.readReply(booking).booking!!.reference.startsWith("BOOK-"))
+        }
     }
 
     @Test

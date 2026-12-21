@@ -1,5 +1,7 @@
 package com.rst.multiagent.specialist
 
+import com.rst.multiagent.shared.A2ui
+import org.a2aproject.sdk.server.agentexecution.AgentExecutor
 import org.a2aproject.sdk.server.events.InMemoryQueueManager
 import org.a2aproject.sdk.server.events.MainEventBus
 import org.a2aproject.sdk.server.events.MainEventBusProcessor
@@ -7,6 +9,7 @@ import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler
 import org.a2aproject.sdk.server.requesthandlers.RequestHandler
 import org.a2aproject.sdk.spec.AgentCapabilities
 import org.a2aproject.sdk.spec.AgentCard
+import org.a2aproject.sdk.spec.AgentExtension
 import org.a2aproject.sdk.spec.AgentInterface
 import org.a2aproject.sdk.spec.AgentSkill
 import org.a2aproject.sdk.spec.TransportProtocol
@@ -42,7 +45,7 @@ class SpecialistA2aConfiguration {
             ?: "http://localhost:${environment.getProperty("server.port", "8080")}"
         return AdvertisedAgent(
             agentCard(properties, baseUrl),
-            requestHandler(AgentExecutorAdapter.builder(service.dialog).build(), taskStore, a2aTaskExecutor),
+            requestHandler(A2uiAgentExecutor(AgentExecutorAdapter.builder(service.dialog).build()), taskStore, a2aTaskExecutor),
         )
     }
 
@@ -52,7 +55,22 @@ class SpecialistA2aConfiguration {
             .name(properties.agentName)
             .description("A2A $specialty specialist for the medical services portal.")
             .version("0.1.0")
-            .capabilities(AgentCapabilities.builder().streaming(false).pushNotifications(false).build())
+            .capabilities(
+                AgentCapabilities.builder()
+                    .streaming(false)
+                    .pushNotifications(false)
+                    .extensions(
+                        listOf(
+                            AgentExtension(
+                                "Describes each reply as A2UI 1.0 surface in the basic catalog, if the message announces a renderer.",
+                                A2ui.agentCapabilities,
+                                false,
+                                A2ui.EXTENSION_URI,
+                            ),
+                        ),
+                    )
+                    .build(),
+            )
             .defaultInputModes(listOf("text/plain"))
             .defaultOutputModes(listOf("text/plain", "application/json"))
             .skills(
@@ -78,7 +96,7 @@ class SpecialistA2aConfiguration {
 
     /** Like the request handler of `AdvertisedAgent.of(...)`, but with the tasks in Postgres. */
     private fun requestHandler(
-        agentExecutor: AgentExecutorAdapter,
+        agentExecutor: AgentExecutor,
         taskStore: JdbcTaskStore,
         executor: ExecutorService,
     ): RequestHandler {

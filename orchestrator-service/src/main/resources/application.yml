@@ -26,7 +26,7 @@ spring:
         protocol: STREAMABLE
         instructions: Provide access to a medical services portal for patient conversations, appointment coordination, and conversation status management.
         capabilities:
-          resource: false
+          resource: true
           prompt: false
           completion: false
         streamable-http:

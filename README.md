@@ -48,6 +48,7 @@ Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-p
 - Mit der Buchung ist der Task abgeschlossen (`TASK_STATE_COMPLETED`, die Buchung als Artefakt). Die nächste Nachricht beginnt einen neuen Dialog, ein Nachbuchen aus der alten Terminliste gibt es nicht mehr.
 - Der Orchestrator merkt sich die ID des wartenden Tasks in seiner Unterhaltung (`workflowState.context`) und setzt ihn mit der nächsten Nachricht fort.
 - Unterhaltungen, die vor der Umstellung auf A2A 1.0 begonnen wurden, starten danach von vorn. Die alte Tabelle `sessions` wird mit der Migration V4 gelöscht, samt ihrer Daten.
+- Kündigt ein MCP-Client MCP Apps an (zum Beispiel ChatGPT oder MCPJam), zeigt er Terminliste, Auswahl und Buchung als Oberfläche mit Schaltflächen. Die Fachagenten beschreiben sie in [A2UI](https://a2ui.org) 1.0, der Orchestrator liefert dazu eine MCP App als Renderer aus. Ein Klick wirkt wie die entsprechende Texteingabe. Clients ohne MCP Apps und REST bleiben bei Text. Die Bewertung steht in [docs/a2ui-evaluation.md](docs/a2ui-evaluation.md).
 - Tests verwenden H2 im PostgreSQL-Kompatibilitätsmodus und fahren dieselben Flyway-Migrationen.
 - Java und das Kotlin-JVM-Target stehen auf 25.
 
@@ -55,6 +56,7 @@ Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-p
 
 - `shared-kernel`: gemeinsame DTOs, Workflow-Modelle, A2A-Protokoll und -Client (`A2aProtocol`, `A2aRestClient`) und MCP-Schemata
 - `orchestrator-service`: REST/SSE/MCP-Einstieg, LLM-gestütztes Routing und Delegation an Fachagenten
+- `a2ui-mcp-app`: MCP App, die die A2UI-Oberflächen der Fachagenten im Host rendert; mit Vite zu einer HTML-Datei gebaut, die der Orchestrator unter `ui://medical-portal/appointment` ausliefert
 - `specialist-agent-core`: gemeinsame Logik der Fachagenten; das Fachgebiet und die Provider kommen aus `app.specialist` in der `application.yml` des jeweiligen Dienstes
 - `dentist-agent-service`: A2A-Fachagent für Zahnarzttermine
 - `ophthalmologist-agent-service`: A2A-Fachagent für Augenarzttermine
@@ -78,6 +80,8 @@ Kompletter Build:
 ```bash
 mvn clean test
 ```
+
+Das Modul `a2ui-mcp-app` lädt beim ersten Build Node und npm in `a2ui-mcp-app/node` und installiert die Pakete nach `package-lock.json`. Ein lokal installiertes Node wird dafür nicht gebraucht.
 
 Gezielte Tests:
 
@@ -187,6 +191,23 @@ Verfügbare Portal-Tools:
 - `conversation_step`
 - `get_conversation_state`
 - `cancel_conversation`
+- `conversation_action`: nur für die Terminansicht (MCP App), nimmt deren Klicks entgegen
+
+### Terminansicht als MCP App
+
+`conversation_step` verweist in `_meta` auf die MCP App `ui://medical-portal/appointment` (für ChatGPT zusätzlich als `openai/outputTemplate`). Hat der Client bei `initialize` MCP Apps angekündigt, enthält das Ergebnis die A2UI-Oberfläche des Fachagenten als eingebettete Ressource (`application/a2ui+json`). Die App zeigt sie an und schickt Klicks über `conversation_action` zurück, ohne erneutes Routing.
+
+Prüfen mit MCPJam:
+
+```bash
+npx @mcpjam/inspector@3.33.0
+```
+
+1. Server `http://localhost:8080/mcp` verbinden.
+2. Im Playground das Tool `conversation_step` mit „Morgen Zahnarzt in Berlin“ ausführen.
+3. In der Ansicht „Claude“ oder „ChatGPT“ eine Option wählen und buchen.
+
+In ChatGPT selbst braucht die App eine öffentliche HTTPS-Adresse (Tunnel, siehe oben). Geprüft ist bisher nur MCPJam.
 
 Beispiele:
 

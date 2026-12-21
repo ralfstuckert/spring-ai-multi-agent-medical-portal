@@ -1,5 +1,7 @@
 package com.rst.multiagent.orchestrator
 
+import com.rst.multiagent.shared.A2ui
+import com.rst.multiagent.shared.AppointmentActions
 import com.rst.multiagent.shared.ConversationChannel
 import com.rst.multiagent.shared.ConversationMessage
 import com.rst.multiagent.shared.ConversationSnapshot
@@ -11,6 +13,12 @@ import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.shared.WorkflowState
 import org.springframework.stereotype.Service
 import java.util.UUID
+
+/** The result of a step and, for a client that renders A2UI, the surface of the agent. */
+data class StepOutcome(
+    val result: ConversationStepResult,
+    val surface: List<Map<String, Any?>> = emptyList(),
+)
 
 @Service
 class ConversationOrchestratorService(
@@ -30,24 +38,20 @@ class ConversationOrchestratorService(
         return snapshot
     }
 
-    fun step(conversationId: String?, userMessage: String, channel: ConversationChannel): ConversationStepResult {
+    fun step(conversationId: String?, userMessage: String, channel: ConversationChannel): ConversationStepResult =
+        respond(conversationId, userMessage, channel, ui = false).result
+
+    /**
+     * Processes the patient message; with [ui] the client renders A2UI, so the agent is
+     * asked for its surface.
+     */
+    fun respond(conversationId: String?, userMessage: String, channel: ConversationChannel, ui: Boolean): StepOutcome {
         val existing = when (conversationId) {
             null -> createConversation()
             else -> conversationRepository.findById(conversationId)
                 ?: throw IllegalArgumentException("Conversation $conversationId does not exist")
         }
-        val activeConversationId = existing.conversationId
-
-        if (existing.status == ConversationStatus.CANCELLED) {
-            return ConversationStepResult(
-                conversationId = activeConversationId,
-                status = ConversationStatus.CANCELLED,
-                route = existing.route,
-                workflowPhase = WorkflowPhase.CANCELLED,
-                assistantMessage = "Diese Unterhaltung wurde bereits abgebrochen.",
-                knownFacts = existing.knownFacts,
-            )
-        }
+        if (existing.status == ConversationStatus.CANCELLED) return StepOutcome(cancelledResult(existing))
 
         val userAppended = existing.copy(
             messages = existing.messages + ConversationMessage(MessageRole.USER, userMessage),
@@ -55,61 +59,100 @@ class ConversationOrchestratorService(
         val availableAgents = a2aAgentClient.availableAgents()
         val decision = agentRouter.decide(userAppended, availableAgents)
 
-        val finalSnapshot = when (decision.action) {
-            RoutingAction.ASK_CLARIFICATION -> userAppended.copy(
-                route = existing.route,
-                // Keeps the waiting task, so that the agent can continue its dialog
-                workflowState = WorkflowState(phase = WorkflowPhase.ROUTING, context = existing.workflowState.context),
-                messages = userAppended.messages + ConversationMessage(
-                    MessageRole.ASSISTANT,
-                    decision.assistantMessage.orEmpty(),
+        return when (decision.action) {
+            RoutingAction.ASK_CLARIFICATION -> StepOutcome(
+                finish(
+                    userAppended.copy(
+                        route = existing.route,
+                        // Keeps the waiting task, so that the agent can continue its dialog
+                        workflowState = WorkflowState(phase = WorkflowPhase.ROUTING, context = existing.workflowState.context),
+                        messages = userAppended.messages + ConversationMessage(
+                            MessageRole.ASSISTANT,
+                            decision.assistantMessage.orEmpty(),
+                        ),
+                    ),
                 ),
             )
             RoutingAction.DELEGATE -> {
                 val agentName = decision.targetAgentName
                     ?: throw IllegalStateException("Routing decision DELEGATE is missing targetAgentName")
-                val waitingTask = existing.workflowState.context[WAITING_TASK_KEY]
-                    ?.takeIf { existing.route == agentName }
-                val (agentReply, waitingTaskId) = a2aAgentClient.send(
-                    agentName = agentName,
-                    conversationId = activeConversationId,
-                    message = userMessage,
-                    taskId = waitingTask,
-                )
-                val context = agentReply.workflowState.context - WAITING_TASK_KEY +
-                    listOfNotNull(waitingTaskId?.let { WAITING_TASK_KEY to it })
-                userAppended.copy(
-                    status = if (agentReply.workflowState.phase == WorkflowPhase.BOOKED) {
-                        ConversationStatus.COMPLETED
-                    } else {
-                        ConversationStatus.ACTIVE
-                    },
-                    route = agentReply.workflowState.route ?: agentName,
-                    workflowState = agentReply.workflowState.copy(
-                        route = agentReply.workflowState.route ?: agentName,
-                        context = context,
-                    ),
-                    knownFacts = mergeFacts(agentReply.knownFacts),
-                    messages = userAppended.messages + ConversationMessage(
-                        MessageRole.ASSISTANT,
-                        agentReply.assistantMessage,
-                    ),
-                )
+                delegate(existing, userAppended, agentName) { waitingTask ->
+                    a2aAgentClient.send(agentName, existing.conversationId, userMessage, waitingTask, ui)
+                }
             }
         }
+    }
 
-        conversationRepository.save(finalSnapshot)
-        eventBus.publish(finalSnapshot)
+    /**
+     * Passes a click on the surface of the assigned agent to that agent, without routing;
+     * the history shows the input the click stands for.
+     */
+    fun click(conversationId: String, action: A2ui.Action, surfaceId: String?): StepOutcome {
+        val existing = getConversation(conversationId)
+        if (existing.status == ConversationStatus.CANCELLED) return StepOutcome(cancelledResult(existing))
+        val agentName = existing.route
+            ?: throw IllegalArgumentException("Conversation $conversationId has no assigned agent yet")
 
+        val userAppended = existing.copy(
+            messages = existing.messages + ConversationMessage(MessageRole.USER, AppointmentActions.text(action)),
+        )
+        return delegate(existing, userAppended, agentName) { waitingTask ->
+            a2aAgentClient.sendAction(agentName, conversationId, action, surfaceId ?: "appointment-$waitingTask", waitingTask)
+        }
+    }
+
+    private fun delegate(
+        existing: ConversationSnapshot,
+        userAppended: ConversationSnapshot,
+        agentName: String,
+        call: (waitingTask: String?) -> AgentTaskReply,
+    ): StepOutcome {
+        val waitingTask = existing.workflowState.context[WAITING_TASK_KEY]
+            ?.takeIf { existing.route == agentName }
+        val (agentReply, waitingTaskId, surface) = call(waitingTask)
+        val context = agentReply.workflowState.context - WAITING_TASK_KEY +
+            listOfNotNull(waitingTaskId?.let { WAITING_TASK_KEY to it })
+        val snapshot = userAppended.copy(
+            status = if (agentReply.workflowState.phase == WorkflowPhase.BOOKED) {
+                ConversationStatus.COMPLETED
+            } else {
+                ConversationStatus.ACTIVE
+            },
+            route = agentReply.workflowState.route ?: agentName,
+            workflowState = agentReply.workflowState.copy(
+                route = agentReply.workflowState.route ?: agentName,
+                context = context,
+            ),
+            knownFacts = mergeFacts(agentReply.knownFacts),
+            messages = userAppended.messages + ConversationMessage(
+                MessageRole.ASSISTANT,
+                agentReply.assistantMessage,
+            ),
+        )
+        return StepOutcome(finish(snapshot), surface)
+    }
+
+    private fun finish(snapshot: ConversationSnapshot): ConversationStepResult {
+        conversationRepository.save(snapshot)
+        eventBus.publish(snapshot)
         return ConversationStepResult(
-            conversationId = activeConversationId,
-            status = finalSnapshot.status,
-            route = finalSnapshot.route,
-            workflowPhase = finalSnapshot.workflowState.phase,
-            assistantMessage = finalSnapshot.messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.text.orEmpty(),
-            knownFacts = finalSnapshot.knownFacts,
+            conversationId = snapshot.conversationId,
+            status = snapshot.status,
+            route = snapshot.route,
+            workflowPhase = snapshot.workflowState.phase,
+            assistantMessage = snapshot.messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.text.orEmpty(),
+            knownFacts = snapshot.knownFacts,
         )
     }
+
+    private fun cancelledResult(existing: ConversationSnapshot) = ConversationStepResult(
+        conversationId = existing.conversationId,
+        status = ConversationStatus.CANCELLED,
+        route = existing.route,
+        workflowPhase = WorkflowPhase.CANCELLED,
+        assistantMessage = "Diese Unterhaltung wurde bereits abgebrochen.",
+        knownFacts = existing.knownFacts,
+    )
 
     fun getConversation(conversationId: String): ConversationSnapshot =
         conversationRepository.findById(conversationId)

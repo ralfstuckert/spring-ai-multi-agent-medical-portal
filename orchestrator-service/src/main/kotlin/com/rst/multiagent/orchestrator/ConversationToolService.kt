@@ -1,10 +1,12 @@
 package com.rst.multiagent.orchestrator
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.rst.multiagent.shared.A2ui
 import com.rst.multiagent.shared.ConversationChannel
 import com.rst.multiagent.shared.ConversationSnapshot
-import com.rst.multiagent.shared.ConversationStepResult
 import com.rst.multiagent.shared.McpSchemaSupport
 import io.modelcontextprotocol.server.McpServerFeatures
 import io.modelcontextprotocol.server.McpSyncServerExchange
@@ -18,8 +20,11 @@ class ConversationToolService(
     private val orchestratorService: ConversationOrchestratorService,
 ) {
 
-    fun conversation_step(conversationId: String?, userMessage: String): ConversationStepResult =
-        orchestratorService.step(conversationId, userMessage, ConversationChannel.MCP)
+    fun conversation_step(conversationId: String?, userMessage: String, ui: Boolean = false): StepOutcome =
+        orchestratorService.respond(conversationId, userMessage, ConversationChannel.MCP, ui)
+
+    fun conversation_action(conversationId: String, action: A2ui.Action, surfaceId: String?): StepOutcome =
+        orchestratorService.click(conversationId, action, surfaceId)
 
     fun get_conversation_state(conversationId: String): ConversationSnapshot =
         orchestratorService.getConversation(conversationId)
@@ -30,7 +35,10 @@ class ConversationToolService(
 
 @Configuration
 class McpToolConfiguration {
+    // Timestamps of the history as ISO text, as the REST API writes them
     private val objectMapper = jacksonObjectMapper()
+        .registerModule(JavaTimeModule())
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
     private val portalName = "medical services portal"
 
     @Bean
@@ -57,12 +65,41 @@ class McpToolConfiguration {
                     false,
                     false,
                 ),
+                meta = McpAppSupport.toolMeta(),
             ),
             objectMapper = objectMapper,
-        ) { args ->
+        ) { exchange, args ->
             toolService.conversation_step(
                 conversationId = optionalStringArg(args, "conversationId"),
                 userMessage = requiredStringArg(args, "userMessage"),
+                // Only a client that shows MCP Apps can show the surface of the agent
+                ui = McpAppSupport.supportsApps(exchange),
+            )
+        },
+        syncTool(
+            tool = tool(
+                name = "conversation_action",
+                title = "Conversation Action",
+                description = "Send a click of the patient on the appointment view of the $portalName to the assigned agent. Only the appointment view calls this tool.",
+                properties = mapOf(
+                    "conversationId" to stringProperty("Conversation id in the $portalName."),
+                    "action" to stringProperty("Name of the clicked action."),
+                    "context" to mapOf("type" to "object", "description" to "Context of the clicked action."),
+                    "surfaceId" to nullableStringProperty("Id of the A2UI surface that was clicked."),
+                ),
+                required = listOf("conversationId", "action"),
+                annotations = McpSchema.ToolAnnotations("Conversation Action", false, false, false, false, false),
+                meta = McpAppSupport.toolMeta(visibility = listOf("app")),
+            ),
+            objectMapper = objectMapper,
+        ) { _, args ->
+            toolService.conversation_action(
+                conversationId = requiredStringArg(args, "conversationId"),
+                action = A2ui.Action(
+                    name = requiredStringArg(args, "action"),
+                    context = (args["context"] as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } ?: emptyMap(),
+                ),
+                surfaceId = optionalStringArg(args, "surfaceId"),
             )
         },
         syncTool(
@@ -85,7 +122,7 @@ class McpToolConfiguration {
                 ),
             ),
             objectMapper = objectMapper,
-        ) { args ->
+        ) { _, args ->
             toolService.get_conversation_state(
                 conversationId = requiredStringArg(args, "conversationId"),
             )
@@ -109,7 +146,7 @@ class McpToolConfiguration {
                 ),
             ),
             objectMapper = objectMapper,
-        ) { args ->
+        ) { _, args ->
             toolService.cancel_conversation(
                 conversationId = requiredStringArg(args, "conversationId"),
             )
@@ -119,14 +156,21 @@ class McpToolConfiguration {
     private fun syncTool(
         tool: McpSchema.Tool,
         objectMapper: ObjectMapper,
-        handler: (Map<String, Any?>) -> Any,
+        handler: (McpSyncServerExchange, Map<String, Any?>) -> Any,
     ): McpServerFeatures.SyncToolSpecification =
         McpServerFeatures.SyncToolSpecification.builder()
             .tool(tool)
-            .callHandler { _: McpSyncServerExchange, request: McpSchema.CallToolRequest ->
+            .callHandler { exchange: McpSyncServerExchange, request: McpSchema.CallToolRequest ->
                 runCatching {
-                    val result = handler(request.arguments())
-                    callToolResult(objectMapper, result)
+                    when (val result = handler(exchange, request.arguments())) {
+                        // The surface goes to the MCP App, next to the usual result
+                        is StepOutcome -> callToolResult(
+                            objectMapper,
+                            result.result,
+                            listOfNotNull(result.surface.takeIf { it.isNotEmpty() }?.let(McpAppSupport::a2uiContent)),
+                        )
+                        else -> callToolResult(objectMapper, result, emptyList())
+                    }
                 }.getOrElse { exception ->
                     McpSchema.CallToolResult.builder()
                         .addTextContent(exception.message ?: "Tool execution failed.")
@@ -144,6 +188,7 @@ class McpToolConfiguration {
         required: List<String>,
         outputSchema: Map<String, Any>? = null,
         annotations: McpSchema.ToolAnnotations,
+        meta: Map<String, Any>? = null,
     ): McpSchema.Tool {
         val inputSchema = mapOf(
             "type" to "object",
@@ -156,6 +201,7 @@ class McpToolConfiguration {
             .description(description)
             .apply { outputSchema?.let(::outputSchema) }
             .annotations(annotations)
+            .apply { meta?.let(::meta) }
             .build()
     }
 
@@ -176,11 +222,16 @@ class McpToolConfiguration {
     private fun optionalStringArg(arguments: Map<String, Any?>, name: String): String? =
         (arguments[name] as? String)?.takeIf { it.isNotBlank() }
 
-    private fun callToolResult(objectMapper: ObjectMapper, result: Any): McpSchema.CallToolResult {
+    private fun callToolResult(
+        objectMapper: ObjectMapper,
+        result: Any,
+        extraContent: List<McpSchema.Content>,
+    ): McpSchema.CallToolResult {
         val json = objectMapper.writeValueAsString(result)
         val structuredContent = objectMapper.readValue(json, Any::class.java)
         return McpSchema.CallToolResult.builder()
             .addTextContent(json)
+            .apply { extraContent.forEach(::addContent) }
             .structuredContent(structuredContent)
             .isError(false)
             .build()
