@@ -1,7 +1,8 @@
 # specialist-a2a Specification
 
 ## Purpose
-TBD - created by archiving change adopt-a2a-1-0. Update Purpose after archive.
+
+Die Fachagenten bieten ihren Buchungsdialog über A2A 1.0 an: Ein Dialog ist ein A2A-Task, der bei jeder Rückfrage auf den Patienten wartet und mit der Buchung abgeschlossen wird.
 
 ## Requirements
 
