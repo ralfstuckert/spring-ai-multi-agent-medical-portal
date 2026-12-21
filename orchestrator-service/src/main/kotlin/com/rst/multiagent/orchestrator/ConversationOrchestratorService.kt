@@ -1,6 +1,5 @@
 package com.rst.multiagent.orchestrator
 
-import com.rst.multiagent.shared.A2AEnvelope
 import com.rst.multiagent.shared.ConversationChannel
 import com.rst.multiagent.shared.ConversationMessage
 import com.rst.multiagent.shared.ConversationSnapshot
@@ -59,7 +58,8 @@ class ConversationOrchestratorService(
         val finalSnapshot = when (decision.action) {
             RoutingAction.ASK_CLARIFICATION -> userAppended.copy(
                 route = existing.route,
-                workflowState = WorkflowState(phase = WorkflowPhase.ROUTING),
+                // Keeps the waiting task, so that the agent can continue its dialog
+                workflowState = WorkflowState(phase = WorkflowPhase.ROUTING, context = existing.workflowState.context),
                 messages = userAppended.messages + ConversationMessage(
                     MessageRole.ASSISTANT,
                     decision.assistantMessage.orEmpty(),
@@ -68,16 +68,16 @@ class ConversationOrchestratorService(
             RoutingAction.DELEGATE -> {
                 val agentName = decision.targetAgentName
                     ?: throw IllegalStateException("Routing decision DELEGATE is missing targetAgentName")
-                val agentReply = a2aAgentClient.send(
+                val waitingTask = existing.workflowState.context[WAITING_TASK_KEY]
+                    ?.takeIf { existing.route == agentName }
+                val (agentReply, waitingTaskId) = a2aAgentClient.send(
                     agentName = agentName,
-                    envelope = A2AEnvelope(
-                        conversationId = activeConversationId,
-                        latestUserMessage = userMessage,
-                        workflowState = userAppended.workflowState.copy(route = agentName),
-                        knownFacts = userAppended.knownFacts,
-                        channel = channel,
-                    ),
+                    conversationId = activeConversationId,
+                    message = userMessage,
+                    taskId = waitingTask,
                 )
+                val context = agentReply.workflowState.context - WAITING_TASK_KEY +
+                    listOfNotNull(waitingTaskId?.let { WAITING_TASK_KEY to it })
                 userAppended.copy(
                     status = if (agentReply.workflowState.phase == WorkflowPhase.BOOKED) {
                         ConversationStatus.COMPLETED
@@ -85,7 +85,10 @@ class ConversationOrchestratorService(
                         ConversationStatus.ACTIVE
                     },
                     route = agentReply.workflowState.route ?: agentName,
-                    workflowState = agentReply.workflowState.copy(route = agentReply.workflowState.route ?: agentName),
+                    workflowState = agentReply.workflowState.copy(
+                        route = agentReply.workflowState.route ?: agentName,
+                        context = context,
+                    ),
                     knownFacts = mergeFacts(agentReply.knownFacts),
                     messages = userAppended.messages + ConversationMessage(
                         MessageRole.ASSISTANT,
@@ -131,4 +134,9 @@ class ConversationOrchestratorService(
 
     private fun mergeFacts(newFacts: List<KnownFact>): List<KnownFact> =
         newFacts.associateBy { it.key }.values.sortedBy { it.key }
+
+    private companion object {
+        /** The A2A task of the assigned agent that waits for the next message. */
+        const val WAITING_TASK_KEY = "a2aTaskId"
+    }
 }

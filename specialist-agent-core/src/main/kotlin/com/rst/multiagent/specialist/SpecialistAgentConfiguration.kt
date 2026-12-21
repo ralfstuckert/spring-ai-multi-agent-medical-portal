@@ -8,9 +8,10 @@ import org.springframework.context.annotation.Import
 @Configuration
 @EnableConfigurationProperties(SpecialistAgentProperties::class)
 @Import(
-    SpecialistAgentController::class,
     SpecialistAgentService::class,
+    SpecialistA2aConfiguration::class,
     JdbcCheckpointStore::class,
+    JdbcTaskStore::class,
     McpProviderCatalog::class,
 )
 class SpecialistAgentConfiguration

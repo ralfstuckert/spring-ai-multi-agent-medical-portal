@@ -44,13 +44,16 @@ Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-p
 - Provider-Metadaten wie `providerId` und `providerName` bleiben von der Suche bis zur Buchungsbestätigung erhalten.
 - Orchestrator, Dentist-Agent und Ophthalmologist-Agent persistieren ihren Zustand jeweils in einem eigenen Postgres-Schema.
 - Die Fachagenten führen ihren Dialog als Graph mit [Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent) (experimentell, Version 0.8.1). Jede Antwort unterbricht den Graph, die nächste Nachricht setzt ihn fort. Der Zwischenstand liegt in der Tabelle `agent_checkpoints`, sodass ein Dialog einen Neustart übersteht. Die Knoten und Übergänge beschreibt der Kommentar an `SpecialistAgentService`.
-- Unterhaltungen, die vor der Umstellung auf den Graph begonnen wurden, starten danach von vorn. Die alte Tabelle `sessions` wird nicht mehr genutzt.
+- Die Fachagenten sprechen A2A 1.0 über HTTP+JSON, bereitgestellt vom A2A-Server von Spring AI Agent (A2A-SDK 1.4). Ein Dialog ist ein A2A-Task: Jede Rückfrage lässt den Task auf `TASK_STATE_INPUT_REQUIRED` warten, mit der Antwort als Text-Part und den strukturierten Daten (Phase, Termine, Buchung) als Daten-Part. Die Tasks liegen in der Tabelle `a2a_tasks`.
+- Mit der Buchung ist der Task abgeschlossen (`TASK_STATE_COMPLETED`, die Buchung als Artefakt). Die nächste Nachricht beginnt einen neuen Dialog, ein Nachbuchen aus der alten Terminliste gibt es nicht mehr.
+- Der Orchestrator merkt sich die ID des wartenden Tasks in seiner Unterhaltung (`workflowState.context`) und setzt ihn mit der nächsten Nachricht fort.
+- Unterhaltungen, die vor der Umstellung auf A2A 1.0 begonnen wurden, starten danach von vorn. Die alte Tabelle `sessions` wird mit der Migration V4 gelöscht, samt ihrer Daten.
 - Tests verwenden H2 im PostgreSQL-Kompatibilitätsmodus und fahren dieselben Flyway-Migrationen.
 - Java und das Kotlin-JVM-Target stehen auf 25.
 
 ## Module
 
-- `shared-kernel`: gemeinsame DTOs, Workflow-Modelle, A2A-Adapter und MCP-Schemata
+- `shared-kernel`: gemeinsame DTOs, Workflow-Modelle, A2A-Protokoll und -Client (`A2aProtocol`, `A2aRestClient`) und MCP-Schemata
 - `orchestrator-service`: REST/SSE/MCP-Einstieg, LLM-gestütztes Routing und Delegation an Fachagenten
 - `specialist-agent-core`: gemeinsame Logik der Fachagenten; das Fachgebiet und die Provider kommen aus `app.specialist` in der `application.yml` des jeweiligen Dienstes
 - `dentist-agent-service`: A2A-Fachagent für Zahnarzttermine
@@ -244,7 +247,9 @@ bash scripts/mcp-curl-demo.sh \
 
 ## Fachagenten direkt ansprechen
 
-Beide Fachagenten liefern eine Agent-Card unter `/.well-known/agent-card.json` und akzeptieren `POST /v1/message:send`.
+Beide Fachagenten liefern eine Agent-Card nach A2A 1.0 unter `/.well-known/agent-card.json` und sprechen HTTP+JSON: `POST /message:send` sendet eine Nachricht, `GET /tasks/{taskId}` liest einen Task. Das Präfix `/v1` von A2A 0.3 gibt es nicht mehr.
+
+Eine Nachricht ohne `taskId` beginnt einen neuen Task. Wartet er auf eine Antwort, geht die nächste Nachricht mit seiner ID an den Agenten:
 
 Für direkte A2A-Checks eignet sich [scripts/a2a-curl-demo.sh](/Users/rst/git/rst-spring-ai-multi-agent/scripts/a2a-curl-demo.sh):
 
@@ -254,6 +259,10 @@ bash scripts/a2a-curl-demo.sh ophthalmologist-card
 
 bash scripts/a2a-curl-demo.sh dentist \
   --message "Morgen Zahnarzt in Berlin"
+
+bash scripts/a2a-curl-demo.sh dentist \
+  --conversation-id <contextId> --task-id <taskId> \
+  --message "1"
 
 bash scripts/a2a-curl-demo.sh ophthalmologist \
   --message "Morgen Augenarzt in Berlin"
@@ -265,7 +274,7 @@ bash scripts/a2a-curl-demo.sh send \
 
 ## A2A Playground
 
-Für interaktive Direktaufrufe ohne manuelles Payload-Bauen:
+Für interaktive Direktaufrufe ohne manuelles Payload-Bauen. Ohne `--message` führt der Playground einen Dialog bis zur Buchung und zeigt zu jeder Antwort Task-ID und Status:
 
 ```bash
 mvn -pl a2a-playground spring-boot:run \

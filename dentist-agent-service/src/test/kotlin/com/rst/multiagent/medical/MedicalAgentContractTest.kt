@@ -1,14 +1,19 @@
 package com.rst.multiagent.medical
 
-import com.rst.multiagent.shared.A2AEnvelope
-import com.rst.multiagent.shared.A2aSdkSupport
+import com.rst.multiagent.shared.A2aProtocol
+import com.rst.multiagent.shared.A2aRestClient
 import com.rst.multiagent.shared.AppointmentSearchRequest
 import com.rst.multiagent.shared.BookingConfirmation
 import com.rst.multiagent.shared.RecommendationOption
 import com.rst.multiagent.shared.SearchResponse
+import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.specialist.ProviderCatalog
 import com.rst.multiagent.specialist.ProviderCatalogClient
+import org.a2aproject.sdk.spec.A2AClientException
+import org.a2aproject.sdk.spec.TaskState
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -16,43 +21,70 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
-import org.springframework.http.MediaType
-import org.springframework.web.client.RestClient
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import java.net.ServerSocket
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// The card names the URL of the agent, so the port is chosen before the context starts
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
 class DentistAgentContractTest(
     @LocalServerPort private val port: Int,
 ) {
-    private val client = RestClient.create("http://localhost:$port")
+    private val baseUrl = "http://localhost:$port"
 
-    @Test
-    fun `exposes agent card and standard send endpoint`() {
-        val card = client.get()
-            .uri("/v1/card")
-            .retrieve()
-            .body(Map::class.java)
-        assertEquals("dentist-agent-service", card?.get("name"))
-
-        val searchReply = send("Morgen Zahnarzt in Berlin")
-        assertTrue(searchReply.contains("\"task\""))
-        assertTrue(searchReply.contains("DEN-A-1"))
-
-        // The session is read back from the database
-        assertTrue(send("1").contains("AWAITING_CONFIRMATION"))
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun serverPort(registry: DynamicPropertyRegistry) {
+            val port = ServerSocket(0).use { it.localPort }
+            registry.add("server.port") { port }
+            registry.add("app.specialist.public-base-url") { "http://localhost:$port" }
+        }
     }
 
-    private fun send(text: String): String =
-        client.post()
-            .uri("/v1/message:send")
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(
-                A2aSdkSupport.toRestSendMessageRequestJson(
-                    A2AEnvelope(conversationId = "contract-dentist", latestUserMessage = text),
-                ),
-            )
-            .retrieve()
-            .body(String::class.java)
-            .orEmpty()
+    @Test
+    fun `serves an A2A 1 0 agent card for HTTP+JSON`() {
+        val card = A2aRestClient.discover(baseUrl)
+
+        assertEquals("dentist-agent-service", card.name())
+        val supportedInterface = card.supportedInterfaces().single()
+        assertEquals("HTTP+JSON", supportedInterface.protocolBinding())
+        assertEquals("1.0", supportedInterface.protocolVersion())
+        assertEquals(baseUrl, supportedInterface.url())
+    }
+
+    @Test
+    fun `runs the dialog as a task that completes with the booking`() {
+        A2aRestClient(A2aRestClient.discover(baseUrl)).use { client ->
+            val search = client.send("Morgen Zahnarzt in Berlin", "contract-dentist")
+            assertEquals(TaskState.TASK_STATE_INPUT_REQUIRED, search.status().state())
+            assertEquals("contract-dentist", search.contextId())
+            assertTrue(A2aProtocol.readReply(search).recommendations.any { it.id == "DEN-A-1" })
+
+            val selection = client.send("1", "contract-dentist", search.id())
+            assertEquals(search.id(), selection.id())
+            assertEquals(WorkflowPhase.AWAITING_CONFIRMATION, A2aProtocol.readReply(selection).workflowState.phase)
+
+            val booking = client.send("ja", "contract-dentist", search.id())
+            assertEquals(TaskState.TASK_STATE_COMPLETED, booking.status().state())
+            assertEquals("BOOK-DEN-A-1", A2aProtocol.readReply(booking).booking?.reference)
+
+            // After the booking a new task begins
+            val next = client.send("2", "contract-dentist")
+            assertNotEquals(search.id(), next.id())
+            assertEquals(TaskState.TASK_STATE_INPUT_REQUIRED, next.status().state())
+            assertTrue(A2aProtocol.readReply(next).assistantMessage.startsWith("Mir fehlen noch: Stadt, Datum."))
+        }
+    }
+
+    @Test
+    fun `rejects a message for an unknown task`() {
+        A2aRestClient(A2aRestClient.discover(baseUrl)).use { client ->
+            assertThrows(A2AClientException::class.java) {
+                client.send("1", "contract-dentist-unknown", "no-such-task")
+            }
+        }
+    }
 
     @TestConfiguration
     class TestConfig {

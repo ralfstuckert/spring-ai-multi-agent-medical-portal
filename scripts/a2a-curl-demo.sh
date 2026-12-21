@@ -3,8 +3,6 @@ set -euo pipefail
 
 DENTIST_URL="${DENTIST_URL:-http://localhost:8081}"
 OPHTHALMOLOGIST_URL="${OPHTHALMOLOGIST_URL:-http://localhost:8082}"
-PHASE="${A2A_PHASE:-ROUTING}"
-CHANNEL="${A2A_CHANNEL:-REST}"
 
 fail() {
   printf '[a2a-demo] FEHLER: %s\n' "$*" >&2
@@ -20,23 +18,27 @@ usage() {
 Usage:
   bash scripts/a2a-curl-demo.sh [options] dentist-card
   bash scripts/a2a-curl-demo.sh [options] ophthalmologist-card
-  bash scripts/a2a-curl-demo.sh [options] dentist --message "<text>" [--conversation-id <id>]
-  bash scripts/a2a-curl-demo.sh [options] ophthalmologist --message "<text>" [--conversation-id <id>]
-  bash scripts/a2a-curl-demo.sh [options] send --url <agent-url> --message "<text>" [--conversation-id <id>]
+  bash scripts/a2a-curl-demo.sh [options] dentist --message "<text>" [--conversation-id <id>] [--task-id <id>]
+  bash scripts/a2a-curl-demo.sh [options] ophthalmologist --message "<text>" [--conversation-id <id>] [--task-id <id>]
+  bash scripts/a2a-curl-demo.sh [options] send --url <agent-url> --message "<text>" [--conversation-id <id>] [--task-id <id>]
+  bash scripts/a2a-curl-demo.sh [options] task --url <agent-url> --task-id <id>
   bash scripts/a2a-curl-demo.sh help
+
+A2A 1.0 über HTTP+JSON: Eine Nachricht ohne --task-id beginnt einen neuen Task. Wartet
+der Task auf eine Antwort (TASK_STATE_INPUT_REQUIRED), setzt --task-id den Dialog fort.
 
 Options:
   --dentist-url <url>                Base URL des Dentist-Agents. Default: http://localhost:8081
   --ophthalmologist-url <url>        Base URL des Ophthalmologist-Agents. Default: http://localhost:8082
   --url <url>                        Base URL für den generischen send-Befehl
-  --conversation-id <id>             Context-/Task-Id der A2A-Message; Default wird automatisch erzeugt
+  --conversation-id <id>             Context-Id der A2A-Message; Default wird automatisch erzeugt
+  --task-id <id>                     Id des wartenden Tasks, der fortgesetzt wird
   --message <text>                   User-Nachricht für den Agenten
-  --phase <phase>                    workflowState.phase im DataPart. Default: ROUTING
-  --channel <channel>                channel im DataPart. Default: REST
 
 Examples:
   bash scripts/a2a-curl-demo.sh dentist-card
   bash scripts/a2a-curl-demo.sh dentist --message "Morgen Zahnarzt in Berlin"
+  bash scripts/a2a-curl-demo.sh dentist --conversation-id <id> --task-id <id> --message "1"
   bash scripts/a2a-curl-demo.sh ophthalmologist --message "Morgen Augenarzt in Berlin"
   bash scripts/a2a-curl-demo.sh send --url http://localhost:8081 --message "Morgen Zahnarzt in Hamburg"
 EOF
@@ -73,7 +75,7 @@ if not payload.strip():
     sys.exit(0)
 
 document = json.loads(payload)
-if "task" not in document and "msg" not in document:
+if "task" not in document and "message" not in document:
     print(json.dumps(document, ensure_ascii=False, indent=2), file=sys.stderr)
     sys.exit(1)
 '
@@ -83,62 +85,47 @@ http_get_json() {
   local url="$1"
   local response
 
-  response="$(curl -sS "$url")"
+  response="$(curl -sS -H 'A2A-Version: 1.0' "$url")"
   pretty_print_json "$response"
 }
 
 build_send_payload() {
   local conversation_id="$1"
-  local message="$2"
-  local phase="$3"
-  local channel="$4"
+  local task_id="$2"
+  local message="$3"
 
-  python3 - "$conversation_id" "$message" "$phase" "$channel" <<'PY'
+  python3 - "$conversation_id" "$task_id" "$message" <<'PY'
 import json
 import sys
+import uuid
 
-conversation_id, message, phase, channel = sys.argv[1:5]
-print(json.dumps({
+conversation_id, task_id, message = sys.argv[1:4]
+payload = {
     "message": {
-        "messageId": f"{conversation_id}-message",
+        "messageId": str(uuid.uuid4()),
         "contextId": conversation_id,
-        "taskId": conversation_id,
         "role": "ROLE_USER",
-        "content": [
-            {
-                "text": message
-            },
-            {
-                "data": {
-                    "data": {
-                        "workflowState": {
-                            "phase": phase,
-                            "context": {}
-                        },
-                        "knownFacts": [],
-                        "channel": channel
-                    }
-                }
-            },
-        ],
-        "metadata": {
-            "conversationId": conversation_id
-        }
+        "parts": [{"text": message}],
     }
-}, ensure_ascii=False))
+}
+if task_id:
+    payload["message"]["taskId"] = task_id
+print(json.dumps(payload, ensure_ascii=False))
 PY
 }
 
 post_send_message() {
   local base_url="$1"
   local conversation_id="$2"
-  local message="$3"
+  local task_id="$3"
+  local message="$4"
   local payload
   local response
 
-  payload="$(build_send_payload "$conversation_id" "$message" "$PHASE" "$CHANNEL")"
-  response="$(curl -sS "${base_url%/}/v1/message:send" \
+  payload="$(build_send_payload "$conversation_id" "$task_id" "$message")"
+  response="$(curl -sS "${base_url%/}/message:send" \
     -H 'Content-Type: application/json' \
+    -H 'A2A-Version: 1.0' \
     -d "$payload")"
   ensure_success_response "$response"
   pretty_print_json "$response"
@@ -147,11 +134,12 @@ post_send_message() {
 command=""
 base_url=""
 conversation_id=""
+task_id=""
 message=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    help|dentist-card|ophthalmologist-card|dentist|ophthalmologist|send)
+    help|dentist-card|ophthalmologist-card|dentist|ophthalmologist|send|task)
       [[ -z "$command" ]] || fail "Mehrere Befehle angegeben: $command und $1"
       command="$1"
       shift
@@ -176,19 +164,14 @@ while [[ $# -gt 0 ]]; do
       conversation_id="$2"
       shift 2
       ;;
+    --task-id)
+      [[ $# -ge 2 ]] || fail "--task-id erwartet einen Wert."
+      task_id="$2"
+      shift 2
+      ;;
     --message)
       [[ $# -ge 2 ]] || fail "--message erwartet einen Wert."
       message="$2"
-      shift 2
-      ;;
-    --phase)
-      [[ $# -ge 2 ]] || fail "--phase erwartet einen Wert."
-      PHASE="$2"
-      shift 2
-      ;;
-    --channel)
-      [[ $# -ge 2 ]] || fail "--channel erwartet einen Wert."
-      CHANNEL="$2"
       shift 2
       ;;
     -h|--help)
@@ -226,16 +209,21 @@ case "$command" in
     ;;
   dentist)
     [[ -n "$message" ]] || fail "--message ist für den dentist-Befehl erforderlich."
-    post_send_message "$DENTIST_URL" "$conversation_id" "$message"
+    post_send_message "$DENTIST_URL" "$conversation_id" "$task_id" "$message"
     ;;
   ophthalmologist)
     [[ -n "$message" ]] || fail "--message ist für den ophthalmologist-Befehl erforderlich."
-    post_send_message "$OPHTHALMOLOGIST_URL" "$conversation_id" "$message"
+    post_send_message "$OPHTHALMOLOGIST_URL" "$conversation_id" "$task_id" "$message"
     ;;
   send)
     [[ -n "$base_url" ]] || fail "--url ist für den send-Befehl erforderlich."
     [[ -n "$message" ]] || fail "--message ist für den send-Befehl erforderlich."
-    post_send_message "$base_url" "$conversation_id" "$message"
+    post_send_message "$base_url" "$conversation_id" "$task_id" "$message"
+    ;;
+  task)
+    [[ -n "$base_url" ]] || fail "--url ist für den task-Befehl erforderlich."
+    [[ -n "$task_id" ]] || fail "--task-id ist für den task-Befehl erforderlich."
+    http_get_json "${base_url%/}/tasks/${task_id}"
     ;;
   *)
     fail "Unbekannter Befehl: $command"

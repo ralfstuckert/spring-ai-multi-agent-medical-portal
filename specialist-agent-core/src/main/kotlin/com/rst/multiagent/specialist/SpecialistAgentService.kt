@@ -1,6 +1,6 @@
 package com.rst.multiagent.specialist
 
-import com.rst.multiagent.shared.A2AEnvelope
+import com.rst.multiagent.shared.A2aProtocol
 import com.rst.multiagent.shared.AgentReply
 import com.rst.multiagent.shared.AppointmentSearchRequest
 import com.rst.multiagent.shared.BookingConfirmation
@@ -8,13 +8,12 @@ import com.rst.multiagent.shared.KnownFact
 import com.rst.multiagent.shared.RecommendationOption
 import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.shared.WorkflowState
+import org.a2aproject.sdk.spec.Artifact
+import org.a2aproject.sdk.spec.Part
 import org.springframework.ai.agent.InteractionRequiredException
-import org.springframework.ai.agent.RunException
-import org.springframework.ai.agent.RunIdentification
 import org.springframework.ai.agent.checkpoint.CheckpointFeature
 import org.springframework.ai.agent.checkpoint.CheckpointStore
 import org.springframework.ai.agent.graph.GraphAgent
-import org.springframework.ai.agent.graph.GraphWalker
 import org.springframework.ai.agent.graph.graphAgent
 import org.springframework.core.ParameterizedTypeReference
 import org.springframework.stereotype.Service
@@ -42,16 +41,17 @@ data class DialogState(
 )
 
 /**
- * Runs the dialog of a specialist agent as a graph, one run per conversation. Each reply
- * interrupts the run, and the next message of the conversation resumes it:
+ * The dialog of a specialist agent as a graph in A2A types, one run per A2A task. Each
+ * reply interrupts the run, so the task waits for input, and the next message of the
+ * task resumes it. The run ends with the booking, which completes the task:
  *
  * ```
- * start → erfassen ─┬─ bestätigt ────────→ buchen ──────┐
- *          ↑        ├─ Bestätigung offen → bestätigen ──┤
- *          │        ├─ Ergebnisse da ────→ auswählen ───┤
- *          │        ├─ Angaben fehlen ───→ nachfragen ──┤
- *          │        └─ sonst ────────────→ suchen ──────┤
- *          └────────────────── warten ←─────────────────┘
+ * start → empfangen → erfassen ─┬─ bestätigt ────────→ buchen → abschließen → end
+ *                       ↑       ├─ Bestätigung offen → bestätigen ──┐
+ *                       │       ├─ Ergebnisse da ────→ auswählen ───┤
+ *                       │       ├─ Angaben fehlen ───→ nachfragen ──┤
+ *                       │       └─ sonst ────────────→ suchen ──────┤
+ *                       └────────────── warten ←────────────────────┘
  * ```
  */
 @Service
@@ -66,12 +66,13 @@ class SpecialistAgentService(
         require(providerClients.isNotEmpty()) { "No ${properties.specialty} providers are configured." }
     }
 
-    private val dialog: GraphAgent<DialogState, DialogState> = graphAgent {
+    val dialog: GraphAgent<List<Part<*>>, List<Artifact>> = graphAgent {
         name(properties.agentName)
         enable(CheckpointFeature(checkpointStore))
-        // The budget counts every node of a run, and a run lasts as long as the conversation.
-        attribute(GraphWalker.MAX_ITERATIONS) { MAX_NODE_EXECUTIONS_PER_CONVERSATION }
 
+        val empfangen = node<List<Part<*>>, DialogState>("empfangen") { parts ->
+            DialogState(message = A2aProtocol.text(parts).trim())
+        }
         val erfassen = node<DialogState, DialogState>("erfassen") { state ->
             state.copy(session = state.session.enrichWith(state.message), reply = null)
         }
@@ -87,38 +88,28 @@ class SpecialistAgentService(
         }
         val suchen = node<DialogState, DialogState>("suchen") { state -> runSearch(state.session) }
         val warten = node<DialogState, DialogState>("warten") { state, ctx ->
-            val message = ctx.consumeResumeValue(MESSAGE_TYPE)
-                ?: throw InteractionRequiredException(checkNotNull(state.reply), ctx.runId, ctx.path + "warten")
-            DialogState(session = state.session, message = message.trim())
+            val parts = ctx.consumeResumeValue(PARTS_TYPE)
+                ?: throw InteractionRequiredException(
+                    A2aProtocol.replyParts(checkNotNull(state.reply)),
+                    ctx.runId,
+                    ctx.path + "warten",
+                )
+            DialogState(session = state.session, message = A2aProtocol.text(parts).trim())
+        }
+        val abschliessen = node<DialogState, List<Artifact>>("abschliessen") { state ->
+            listOf(A2aProtocol.replyArtifact(checkNotNull(state.reply)))
         }
 
-        start then erfassen
+        start then empfangen then erfassen
         // Edges are tested in the order they are added.
         edge(erfassen, buchen) { it.session.isAwaitingConfirmation() && it.isConfirmed() }
         edge(erfassen, bestaetigen) { it.session.isAwaitingConfirmation() }
         edge(erfassen, auswaehlen) { it.session.lastResults.isNotEmpty() }
         edge(erfassen, nachfragen) { it.session.city == null || it.session.appointmentDate == null }
         edge(erfassen, suchen)
-        listOf(buchen, bestaetigen, auswaehlen, nachfragen, suchen).forEach { edge(it, warten) }
+        listOf(bestaetigen, auswaehlen, nachfragen, suchen).forEach { edge(it, warten) }
         edge(warten, erfassen)
-    }
-
-    fun handle(envelope: A2AEnvelope): AgentReply {
-        val runId = RunIdentification(envelope.conversationId, envelope.conversationId)
-        val message = envelope.latestUserMessage.trim()
-        try {
-            if (checkpointStore.getLatestSnapshot(runId) != null) {
-                dialog.resumeResult(runId, message)
-            } else {
-                dialog.result(DialogState(message = message), runId)
-            }
-        } catch (interruption: InteractionRequiredException) {
-            return interruption.payload as AgentReply
-        } catch (failure: RunException) {
-            // Keep the original exception, as before the dialog ran as a graph
-            throw failure.cause ?: failure
-        }
-        throw IllegalStateException("The dialog of ${properties.agentName} ended without a reply.")
+        buchen then abschliessen then end
     }
 
     private fun SpecialistSession.isAwaitingConfirmation() = phase == WorkflowPhase.AWAITING_CONFIRMATION
@@ -297,7 +288,6 @@ class SpecialistAgentService(
     )
 
     private companion object {
-        const val MAX_NODE_EXECUTIONS_PER_CONVERSATION = 10_000
-        val MESSAGE_TYPE = object : ParameterizedTypeReference<String>() {}
+        val PARTS_TYPE = object : ParameterizedTypeReference<List<Part<*>>>() {}
     }
 }
