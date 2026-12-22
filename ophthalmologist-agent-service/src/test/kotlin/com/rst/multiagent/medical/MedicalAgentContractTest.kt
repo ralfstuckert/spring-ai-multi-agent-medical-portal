@@ -61,13 +61,19 @@ class OphthalmologistAgentContractTest(
             val search = client.send("Morgen Augenarzt in Berlin", "contract-eye-click", ui = true)
             val surfaceId = (A2aProtocol.readSurface(search).single()["createSurface"] as Map<*, *>)["surfaceId"] as String
             assertEquals("appointment-${search.id()}", surfaceId)
+            val components = (A2aProtocol.readSurface(search).single()["createSurface"] as Map<*, *>)["components"] as List<*>
+            assertEquals(2, components.count { (it as Map<*, *>)["component"] == "Card" })
+            assertEquals(3, components.count { (it as Map<*, *>)["component"] == "Button" })
 
-            client.sendAction(A2ui.Action("select_option", mapOf("number" to 1)), surfaceId, "contract-eye-click", search.id())
+            // The second time replaces the first one
+            listOf("OPH-A-1", "OPH-A-2").forEach { optionId ->
+                client.sendAction(A2ui.Action("select_option", mapOf("optionId" to optionId)), surfaceId, "contract-eye-click", search.id())
+            }
             val booking = client.sendAction(A2ui.Action("confirm_booking", emptyMap()), surfaceId, "contract-eye-click", search.id())
 
             assertEquals(TaskState.TASK_STATE_COMPLETED, booking.status().state())
             assertTrue(A2aProtocol.readSurface(booking).isNotEmpty())
-            assertTrue(A2aProtocol.readReply(booking).booking!!.reference.startsWith("BOOK-"))
+            assertEquals("BOOK-OPH-A-2", A2aProtocol.readReply(booking).booking?.reference)
         }
     }
 
@@ -111,8 +117,8 @@ class OphthalmologistAgentContractTest(
         @Primary
         fun testProviderCatalog(): ProviderCatalog = object : ProviderCatalog {
             override val clients = listOf(
-                TestProviderClient("ophthalmologist-provider-a", "Augenzentrum Nord", "OPH-A-1", "11:00"),
-                TestProviderClient("ophthalmologist-provider-b", "Augenzentrum Süd", "OPH-B-1", "12:00"),
+                TestProviderClient("ophthalmologist-provider-a", "Augenzentrum Nord", "OPH-A-1" to "11:00", "OPH-A-2" to "11:30"),
+                TestProviderClient("ophthalmologist-provider-b", "Augenzentrum Süd", "OPH-B-1" to "12:00"),
             )
         }
     }
@@ -120,12 +126,14 @@ class OphthalmologistAgentContractTest(
     private class TestProviderClient(
         override val providerId: String,
         override val providerName: String,
-        private val optionId: String,
-        private val time: String,
+        /** Times of one practice by option ID. */
+        private vararg val slots: Pair<String, String>,
     ) : ProviderCatalogClient {
 
         override fun search(request: AppointmentSearchRequest): SearchResponse = SearchResponse(
-            listOf(RecommendationOption(optionId, "Praxis", "Checkup", "${request.appointmentDate} $time", "Kasse")),
+            slots.map { (id, time) ->
+                RecommendationOption(id, "Praxis", "Checkup", "${request.appointmentDate} $time", "Kasse", practiceId = "praxis")
+            },
         )
 
         override fun book(optionId: String): BookingConfirmation = BookingConfirmation("BOOK-$optionId", "Booked")

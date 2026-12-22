@@ -5,7 +5,10 @@ import com.fasterxml.jackson.module.kotlin.convertValue
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.rst.multiagent.shared.A2ui
 import com.rst.multiagent.shared.AgentReply
+import com.rst.multiagent.shared.ConversationMessage
+import com.rst.multiagent.shared.ConversationSnapshot
 import com.rst.multiagent.shared.ConversationStatus
+import com.rst.multiagent.shared.MessageRole
 import com.rst.multiagent.shared.RecommendationOption
 import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.shared.WorkflowState
@@ -329,6 +332,7 @@ class ConversationControllerIntegrationTest(
                 "Delegated to dentist-agent-service for message: Zahnarzt morgen in Berlin:\n1. Demo Option",
                 (result.structuredContent() as Map<*, *>)["assistantMessage"],
             )
+            assertTrue(lastMessage(client, "get_conversation_state", conversationId).endsWith("1. Demo Option"))
         }
         mcpClient(apps = true).use { client ->
             val result = step(client, "Zahnarzt morgen in Berlin")
@@ -341,13 +345,47 @@ class ConversationControllerIntegrationTest(
             assertEquals(shortened, (result.structuredContent() as Map<*, *>)["assistantMessage"])
             val text: Map<String, Any?> = objectMapper.readValue((result.content().first() as McpSchema.TextContent).text())
             assertEquals(shortened, text["assistantMessage"])
-            // The history keeps the full reply
-            val state = client.callTool(
-                McpSchema.CallToolRequest.builder("get_conversation_state").arguments(mapOf("conversationId" to conversationId)).build(),
-            )
-            val snapshot: Map<String, Any?> = objectMapper.readValue((state.content().first() as McpSchema.TextContent).text())
-            assertTrue(((snapshot["messages"] as List<*>).last() as Map<*, *>)["text"].toString().endsWith("1. Demo Option"))
+            // So does the history, from which the model would list the options as well
+            assertEquals(shortened, lastMessage(client, "get_conversation_state", conversationId))
+            // A client without the view still reads the full reply
+            mcpClient(apps = false).use { other ->
+                assertTrue(lastMessage(other, "get_conversation_state", conversationId).endsWith("1. Demo Option"))
+            }
+            assertEquals(shortened, lastMessage(client, "cancel_conversation", conversationId))
         }
+    }
+
+    @Test
+    fun `shortens only replies of several lines in the history for a view`() {
+        val snapshot = ConversationSnapshot(
+            conversationId = "c",
+            messages = listOf(
+                ConversationMessage(MessageRole.USER, "Morgen\nZahnarzt"),
+                ConversationMessage(MessageRole.ASSISTANT, "Ich habe 2 Termine gefunden:\n1. A\n2. B"),
+                ConversationMessage(MessageRole.ASSISTANT, "Gebucht: Termin A Referenz: REF-A"),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                "Morgen\nZahnarzt",
+                "Ich habe 2 Termine gefunden. ${McpAppSupport.VIEW_NOTE}",
+                "Gebucht: Termin A Referenz: REF-A",
+            ),
+            McpAppSupport.shortenedForView(snapshot).messages.map { it.text },
+        )
+    }
+
+    /** The last reply in the history a tool returns; its text and structured content agree. */
+    private fun lastMessage(client: io.modelcontextprotocol.client.McpSyncClient, tool: String, conversationId: String): String {
+        val result = client.callTool(
+            McpSchema.CallToolRequest.builder(tool).arguments(mapOf("conversationId" to conversationId)).build(),
+        )
+        fun last(snapshot: Map<*, *>) =
+            (snapshot["messages"] as List<*>).map { it as Map<*, *> }.last { it["role"] == "ASSISTANT" }["text"] as String
+        val text: Map<String, Any?> = objectMapper.readValue((result.content().first() as McpSchema.TextContent).text())
+        assertEquals(last(text), last(result.structuredContent() as Map<*, *>))
+        return last(text)
     }
 
     @Test
@@ -361,7 +399,7 @@ class ConversationControllerIntegrationTest(
                         mapOf(
                             "conversationId" to conversationId,
                             "action" to "select_option",
-                            "context" to mapOf("number" to 2),
+                            "context" to mapOf("optionId" to "X-2"),
                             "surfaceId" to "appointment-task-1",
                         ),
                     )
@@ -370,7 +408,7 @@ class ConversationControllerIntegrationTest(
 
             assertEquals(false, result.isError())
             assertEquals(
-                TestConfig.AgentCall("dentist-agent-service", "action:select_option:{number=2}@appointment-task-1", "task-1", true),
+                TestConfig.AgentCall("dentist-agent-service", "action:select_option:{optionId=X-2}@appointment-task-1", "task-1", true),
                 TestConfig.callsOf(conversationId).last(),
             )
             assertEquals("appointment-task-1", surfaceId(result))
@@ -380,7 +418,7 @@ class ConversationControllerIntegrationTest(
             )
             val snapshot: Map<String, Any?> = objectMapper.readValue((state.content().first() as McpSchema.TextContent).text())
             val messages = snapshot["messages"] as List<*>
-            assertEquals("2", (messages[messages.size - 2] as Map<*, *>)["text"])
+            assertEquals("X-2", (messages[messages.size - 2] as Map<*, *>)["text"])
         }
     }
 

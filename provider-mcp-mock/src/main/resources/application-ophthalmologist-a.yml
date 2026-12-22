@@ -18,14 +18,28 @@ app:
     specialty: ophthalmologist
     appointment-label: Augenarzttermin
     reference-prefix: OPH-PROV-A
-    options:
-      - id: OPA-1
+    practices:
+      - id: augenzentrum
         title: Augenzentrum
         description: Sehtest und Vorsorgeuntersuchung
-        time: "08:30"
         price-label: Kasse
-      - id: OPA-2
+        slots:
+          - id: OPA-1
+            time: "08:30"
+          - id: OPA-2
+            time: "09:15"
+          - id: OPA-3
+            time: "11:00"
+          - id: OPA-4
+            time: "13:30"
+      - id: vision-care
         title: Vision Care
         description: Nachmittagstermin mit OCT-Option
-        time: "14:20"
         price-label: Kasse/Privat
+        slots:
+          - id: OPA-5
+            time: "14:20"
+          - id: OPA-6
+            time: "15:00"
+          - id: OPA-7
+            time: "16:40"

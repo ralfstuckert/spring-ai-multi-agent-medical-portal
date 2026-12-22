@@ -1,5 +1,6 @@
 package com.rst.multiagent.shared
 
+/** One bookable appointment. Options with the same [providerId] and [practiceId] are times of the same practice. */
 data class RecommendationOption(
     val id: String,
     val title: String,
@@ -9,6 +10,7 @@ data class RecommendationOption(
     val providerId: String = "",
     val providerName: String = "",
     val specialty: String? = null,
+    val practiceId: String = "",
 )
 
 data class BookingConfirmation(

@@ -5,12 +5,11 @@ import com.rst.multiagent.shared.AgentReply
 import com.rst.multiagent.shared.AppointmentActions
 import com.rst.multiagent.shared.RecommendationOption
 import com.rst.multiagent.shared.WorkflowPhase
-import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
  * Describes a reply of the dialog as A2UI 1.0 surface in the basic catalog: the options
- * to choose from, the noted option to book, the booking, or just the reply text. Each
+ * to choose from by practice, the noted option to book, the booking, or just the reply text. Each
  * reply creates the surface of its task anew.
  */
 object AppointmentSurface {
@@ -21,7 +20,7 @@ object AppointmentSurface {
             reply.workflowState.phase == WorkflowPhase.BOOKED && reply.booking != null -> listOf(components.booking(reply))
             reply.workflowState.phase == WorkflowPhase.AWAITING_CONFIRMATION -> components.confirmation(reply)
             reply.workflowState.phase == WorkflowPhase.SEARCH_RESULTS_READY && reply.recommendations.isNotEmpty() ->
-                reply.recommendations.mapIndexed { index, option -> components.option(index, option) }
+                reply.recommendations.byPractice().mapIndexed { index, practice -> components.practice(index, practice) }
             else -> emptyList()
         }
         // The booking card says it all; elsewhere the reply leads, without the option list it renders as text
@@ -43,7 +42,11 @@ object AppointmentSurface {
         )
     }
 
-    private val DISPLAY_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm 'Uhr'")
+    private val DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
+
+    /** A row of the basic catalog does not wrap. */
+    private const val SLOTS_PER_ROW = 4
 
     private class Components {
         val all = mutableListOf<Map<String, Any?>>()
@@ -56,51 +59,82 @@ object AppointmentSurface {
         fun text(id: String, text: String, caption: Boolean = false): String =
             add(id, "Text", "text" to text, "variant" to if (caption) "caption" else "body")
 
-        fun button(id: String, label: String, action: String, context: Map<String, Any> = emptyMap(), primary: Boolean = false): String =
+        fun button(
+            id: String,
+            label: String,
+            action: String,
+            context: Map<String, Any> = emptyMap(),
+            primary: Boolean = false,
+            accessibilityLabel: String? = null,
+        ): String =
             add(
                 id,
                 "Button",
                 "child" to text("${id}_label", label),
                 "variant" to if (primary) "primary" else "default",
                 "action" to mapOf("event" to mapOf("name" to action, "context" to context)),
+                *listOfNotNull(accessibilityLabel?.let { "accessibility" to mapOf("label" to it) }).toTypedArray(),
             )
 
-        fun option(index: Int, option: RecommendationOption): String {
-            val id = "option_${index + 1}"
+        fun practice(index: Int, options: List<RecommendationOption>): String {
+            val id = "practice_${index + 1}"
+            val first = options.first()
+            val date = options.sharedDate()
             val info = add(
                 "${id}_info",
                 "Column",
-                "children" to listOf(text("${id}_title", option.title), text("${id}_details", details(option), caption = true)),
-                "weight" to 1,
+                "children" to listOfNotNull(
+                    text("${id}_title", first.title),
+                    text("${id}_details", joined(date, first.priceLabel, first.providerName), caption = true),
+                    first.description.takeIf { it.isNotBlank() }?.let { text("${id}_description", it, caption = true) },
+                ) + slots(id, options, timeOnly = date != null),
             )
-            val row = add(
-                "${id}_row",
-                "Row",
-                "children" to listOf(info, button("${id}_select", "Wählen", AppointmentActions.SELECT_OPTION, mapOf("number" to index + 1))),
-                "align" to "center",
-            )
-            return add(id, "Card", "child" to row)
+            return add(id, "Card", "child" to info)
         }
+
+        /** One button for each option, in rows. */
+        private fun slots(id: String, options: List<RecommendationOption>, timeOnly: Boolean): List<String> =
+            options.mapIndexed { index, option ->
+                button(
+                    "${id}_slot_${index + 1}",
+                    if (timeOnly) checkNotNull(option.startTime()).format(TIME_FORMAT) else option.displayStart(),
+                    AppointmentActions.SELECT_OPTION,
+                    mapOf("optionId" to option.id),
+                    accessibilityLabel = "${option.title}, ${option.displayStart()}",
+                )
+            }.chunked(SLOTS_PER_ROW).mapIndexed { index, row -> add("${id}_slots_${index + 1}", "Row", "children" to row) }
 
         fun confirmation(reply: AgentReply): List<String> {
             val selected = reply.workflowState.context["selectedOptionId"]
                 ?.let { id -> reply.recommendations.firstOrNull { it.id == id } }
-            val decision = add(
-                "decision",
-                "Row",
-                "children" to listOf(
-                    button("book", "Buchen", AppointmentActions.CONFIRM_BOOKING, primary = true),
-                    button("decline", "Andere Option", AppointmentActions.DECLINE_BOOKING),
-                ),
-            )
-            if (selected == null) return listOf(decision)
+            if (selected == null) return listOf(decision())
+            val otherTimes = reply.recommendations.filter { it.practiceKey() == selected.practiceKey() && it.id != selected.id }
+            val timeOnly = (otherTimes + selected).sharedDate() != null
             val info = add(
                 "selection_info",
                 "Column",
-                "children" to listOf(text("selection_title", selected.title), text("selection_details", details(selected), caption = true)),
+                "children" to listOf(
+                    text("selection_title", selected.title),
+                    text("selection_start", selected.displayStart()),
+                    text("selection_details", joined(selected.priceLabel, selected.providerName), caption = true),
+                ) + if (otherTimes.isEmpty()) {
+                    emptyList()
+                } else {
+                    listOf(text("other_times", "Andere Zeiten", caption = true)) + slots("other", otherTimes, timeOnly)
+                },
             )
-            return listOf(add("selection", "Card", "child" to info), decision)
+            return listOf(add("selection", "Card", "child" to info), decision())
         }
+
+        /** The buttons that end or leave the confirmation. */
+        private fun decision(): String = add(
+            "decision",
+            "Row",
+            "children" to listOf(
+                button("book", "Termin buchen", AppointmentActions.CONFIRM_BOOKING, primary = true),
+                button("decline", "Andere Praxis", AppointmentActions.DECLINE_BOOKING),
+            ),
+        )
 
         fun booking(reply: AgentReply): String {
             val booking = checkNotNull(reply.booking)
@@ -116,11 +150,10 @@ object AppointmentSurface {
             return add("booking", "Card", "child" to info)
         }
 
-        private fun details(option: RecommendationOption) =
-            listOf(formatStart(option.start), option.priceLabel, option.providerName).filter { it.isNotBlank() }.joinToString(" · ")
+        private fun joined(vararg details: String?) = details.filterNot { it.isNullOrBlank() }.joinToString(" · ")
 
-        /** The start as the patient reads it; the providers write ISO date and time with `T` or a space. */
-        private fun formatStart(start: String): String =
-            runCatching { LocalDateTime.parse(start.trim().replace(' ', 'T')).format(DISPLAY_FORMAT) }.getOrDefault(start)
+        /** The date of the options, if all are on the same one: then the time tells them apart. */
+        private fun List<RecommendationOption>.sharedDate(): String? =
+            map { it.startTime()?.toLocalDate() }.distinct().singleOrNull()?.format(DATE_FORMAT)
     }
 }

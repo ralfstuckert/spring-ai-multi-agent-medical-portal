@@ -82,14 +82,27 @@ class DentistAgentContractTest(
 
             val search = client.send("Morgen in Berlin", "contract-dentist-steps", missing.id(), ui = true)
             assertEquals(
-                listOf("select_option" to mapOf("number" to 1), "select_option" to mapOf("number" to 2)),
+                listOf("DEN-A-1", "DEN-A-2", "DEN-A-3", "DEN-A-4", "DEN-A-5", "DEN-B-1").map { slot(it) },
                 buttons(search),
             )
             assertEquals(2, components(search).count { it["component"] == "Card" })
+            assertEquals(listOf("11:00", "11:30", "13:00", "14:00", "15:00", "12:00"), buttonLabels(search))
+            // A row of the basic catalog does not wrap, so five times take two rows
+            assertEquals(listOf(4, 1, 1), components(search).filter { it["component"] == "Row" }.map { (it["children"] as List<*>).size })
+            val spoken = components(search).first { it["component"] == "Button" }["accessibility"] as Map<*, *>
+            assertTrue((spoken["label"] as String).matches(Regex("Praxis, \\d{2}\\.\\d{2}\\.\\d{4}, 11:00 Uhr")))
 
+            val decision = listOf("confirm_booking" to emptyMap<String, Any>(), "decline_booking" to emptyMap())
             val selection = client.send("2", "contract-dentist-steps", search.id(), ui = true)
-            assertEquals(listOf("confirm_booking" to emptyMap<String, Any>(), "decline_booking" to emptyMap()), buttons(selection))
-            assertTrue(texts(selection).any { "Süd" in it })
+            assertEquals(listOf("DEN-A-1", "DEN-A-3", "DEN-A-4", "DEN-A-5").map { slot(it) } + decision, buttons(selection))
+            assertEquals(listOf("11:00", "13:00", "14:00", "15:00", "Termin buchen", "Andere Praxis"), buttonLabels(selection))
+            assertTrue("Andere Zeiten" in texts(selection))
+            assertTrue(texts(selection).any { "Nord" in it })
+
+            // The only time of its practice
+            val single = client.send("12:00", "contract-dentist-steps", search.id(), ui = true)
+            assertEquals(decision, buttons(single))
+            assertTrue("Andere Zeiten" !in texts(single))
 
             val booking = client.send("ja", "contract-dentist-steps", search.id(), ui = true)
             assertEquals(TaskState.TASK_STATE_COMPLETED, booking.status().state())
@@ -109,10 +122,19 @@ class DentistAgentContractTest(
             val typed = client.send("Morgen Zahnarzt in Berlin", "contract-dentist-typed")
             val typedMisplaced = client.send("ja", "contract-dentist-typed", typed.id())
             assertEquals(A2aProtocol.readReply(typedMisplaced), A2aProtocol.readReply(misplaced))
-            assertEquals(1, buttons(misplaced).count { it.first == "select_option" && it.second == mapOf("number" to 1) })
+            assertEquals(1, buttons(misplaced).count { it == slot("DEN-A-1") })
 
-            val selection = client.sendAction(A2ui.Action("select_option", mapOf("number" to 2)), surface, "contract-dentist-click", search.id())
-            assertEquals("DEN-B-1", A2aProtocol.readReply(selection).workflowState.context["selectedOptionId"])
+            fun click(name: String, context: Map<String, Any?> = emptyMap()) =
+                client.sendAction(A2ui.Action(name, context), surface, "contract-dentist-click", search.id())
+            fun heldOption(task: Task) = A2aProtocol.readReply(task).workflowState.context["selectedOptionId"]
+
+            assertEquals(null, heldOption(click("select_option")))
+            assertEquals("DEN-A-3", heldOption(click("select_option", mapOf("optionId" to "DEN-A-3"))))
+            assertEquals("DEN-A-1", heldOption(click("select_option", mapOf("optionId" to "DEN-A-1"))))
+            val overview = click("decline_booking")
+            assertEquals(null, heldOption(overview))
+            assertEquals(6, buttons(overview).size)
+            assertEquals("DEN-B-1", heldOption(click("select_option", mapOf("optionId" to "DEN-B-1"))))
 
             val booking = client.sendAction(A2ui.Action("confirm_booking", emptyMap()), surface, "contract-dentist-click", search.id())
             assertEquals(TaskState.TASK_STATE_COMPLETED, booking.status().state())
@@ -135,11 +157,17 @@ class DentistAgentContractTest(
     private fun texts(task: Task): List<String> =
         components(task).filter { it["component"] == "Text" }.map { it["text"] as String }
 
+    private fun slot(optionId: String): Pair<String, Map<*, *>> = "select_option" to mapOf("optionId" to optionId)
+
+    private fun buttonLabels(task: Task): List<String> {
+        val texts = components(task).filter { it["component"] == "Text" }.associate { it["id"] to it["text"] as String }
+        return components(task).filter { it["component"] == "Button" }.map { texts.getValue(it["child"]) }
+    }
+
     private fun buttons(task: Task): List<Pair<String, Map<*, *>>> =
         components(task).filter { it["component"] == "Button" }.map { button ->
             val event = (button["action"] as Map<*, *>)["event"] as Map<*, *>
-            // JSON numbers may come back as floating point
-            event["name"] as String to (event["context"] as Map<*, *>).mapValues { (_, v) -> if (v is Number) v.toInt() else v }
+            event["name"] as String to event["context"] as Map<*, *>
         }
 
     @Test
@@ -182,8 +210,8 @@ class DentistAgentContractTest(
         @Primary
         fun testProviderCatalog(): ProviderCatalog = object : ProviderCatalog {
             override val clients = listOf(
-                TestProviderClient("dentist-provider-a", "Praxisverbund Zahn Nord", "DEN-A-1", "11:00"),
-                TestProviderClient("dentist-provider-b", "Praxisverbund Zahn Süd", "DEN-B-1", "12:00"),
+                TestProviderClient("dentist-provider-a", "Praxisverbund Zahn Nord", "DEN-A-1" to "11:00", "DEN-A-2" to "11:30", "DEN-A-3" to "13:00", "DEN-A-4" to "14:00", "DEN-A-5" to "15:00"),
+                TestProviderClient("dentist-provider-b", "Praxisverbund Zahn Süd", "DEN-B-1" to "12:00"),
             )
         }
     }
@@ -191,12 +219,14 @@ class DentistAgentContractTest(
     private class TestProviderClient(
         override val providerId: String,
         override val providerName: String,
-        private val optionId: String,
-        private val time: String,
+        /** Times of one practice by option ID. */
+        private vararg val slots: Pair<String, String>,
     ) : ProviderCatalogClient {
 
         override fun search(request: AppointmentSearchRequest): SearchResponse = SearchResponse(
-            listOf(RecommendationOption(optionId, "Praxis", "Checkup", "${request.appointmentDate} $time", "Kasse")),
+            slots.map { (id, time) ->
+                RecommendationOption(id, "Praxis", "Checkup", "${request.appointmentDate} $time", "Kasse", practiceId = "praxis")
+            },
         )
 
         override fun book(optionId: String): BookingConfirmation = BookingConfirmation("BOOK-$optionId", "Booked")

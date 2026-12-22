@@ -22,6 +22,7 @@ object McpSchemaSupport {
             "providerId" to stringSchema(),
             "providerName" to stringSchema(),
             "specialty" to nullableStringSchema(),
+            "practiceId" to stringSchema(),
         ),
         required = listOf("id", "title", "description", "start", "priceLabel", "providerId", "providerName"),
     )

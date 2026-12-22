@@ -181,6 +181,11 @@ class McpToolConfiguration {
                                 )
                             }
                         }
+                        is ConversationSnapshot -> callToolResult(
+                            objectMapper,
+                            if (McpAppSupport.supportsApps(exchange)) McpAppSupport.shortenedForView(result) else result,
+                            emptyList(),
+                        )
                         else -> callToolResult(objectMapper, result, emptyList())
                     }
                 }.getOrElse { exception ->

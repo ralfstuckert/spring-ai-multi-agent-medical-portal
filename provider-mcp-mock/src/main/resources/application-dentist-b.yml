@@ -18,14 +18,26 @@ app:
     specialty: dentist
     appointment-label: Zahnarzttermin
     reference-prefix: DEN-PROV-B
-    options:
-      - id: DPB-1
+    practices:
+      - id: dental-studio
         title: Dental Studio
-        description: Vormittagstermin mit Prophylaxeoption
-        time: "10:20"
+        description: Termin mit Prophylaxeoption
         price-label: Privat
-      - id: DPB-2
+        slots:
+          - id: DPB-1
+            time: "10:20"
+          - id: DPB-2
+            time: "11:00"
+          - id: DPB-3
+            time: "14:00"
+      - id: zahnzentrum
         title: Zahnzentrum
-        description: Frühabendtermin mit kurzer Wartezeit
-        time: "17:15"
+        description: Später Termin mit kurzer Wartezeit
         price-label: Kasse/Privat
+        slots:
+          - id: DPB-4
+            time: "16:30"
+          - id: DPB-5
+            time: "17:15"
+          - id: DPB-6
+            time: "18:00"

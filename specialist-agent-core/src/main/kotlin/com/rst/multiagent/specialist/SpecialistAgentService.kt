@@ -123,7 +123,12 @@ class SpecialistAgentService(
 
     private fun SpecialistSession.isAwaitingConfirmation() = phase == WorkflowPhase.AWAITING_CONFIRMATION
 
-    private fun DialogState.isConfirmed() = message.isPositiveConfirmation() && session.selectedOption != null
+    /** Agreed to the held option and to no other one. */
+    private fun DialogState.isConfirmed(): Boolean {
+        val held = session.selectedOption ?: return false
+        val selection = AppointmentSelection.find(message, session.lastResults, held)
+        return AppointmentSelection.isConfirmation(message) && (selection == Selection.None || selection == Selection.Found(held))
+    }
 
     private fun book(session: SpecialistSession): DialogState {
         val selectedOption = checkNotNull(session.selectedOption)
@@ -137,32 +142,45 @@ class SpecialistAgentService(
         )
     }
 
-    private fun handleOpenConfirmation(message: String, session: SpecialistSession): DialogState =
-        if (message.isNegativeConfirmation()) {
-            reply(
+    /**
+     * The held option is not confirmed: the message names another one, declines, or is
+     * unclear. Naming another option wins, even next to a yes or no.
+     */
+    private fun handleOpenConfirmation(message: String, session: SpecialistSession): DialogState {
+        val held = session.selectedOption
+        val selection = AppointmentSelection.find(message, session.lastResults, held)
+        return when {
+            selection is Selection.Found && selection.option.id != held?.id -> hold(session, selection.option)
+            selection is Selection.Ambiguous -> reply(session, session.askForPractice(selection))
+            selection is Selection.Unavailable ->
+                reply(session, "Um ${selection.time} Uhr ist kein Termin frei. Der bisherige bleibt vorgemerkt: Bitte bestätige ihn mit \"ja\" oder nenne eine andere Zeit.")
+            AppointmentSelection.isDecline(message) -> reply(
                 session.copy(selectedOption = null, phase = WorkflowPhase.SEARCH_RESULTS_READY),
-                "Alles klar. Wähle einfach eine andere Option aus der letzten Liste.",
-                recommendations = session.lastResults,
+                "Alles klar. Wähle einfach einen anderen Termin:\n${session.lastResults.renderForAgent()}",
             )
-        } else {
-            reply(session, "Bitte bestätige mit \"ja\" oder lehne mit \"nein\" ab.")
+            else -> reply(session, "Bitte bestätige mit \"ja\", lehne mit \"nein\" ab oder nenne eine andere Zeit.")
+        }
+    }
+
+    private fun handleSelection(message: String, session: SpecialistSession): DialogState =
+        when (val selection = AppointmentSelection.find(message, session.lastResults)) {
+            is Selection.Found -> hold(session, selection.option)
+            is Selection.Ambiguous -> reply(session, session.askForPractice(selection))
+            is Selection.Unavailable ->
+                reply(session, "Um ${selection.time} Uhr ist kein Termin frei. Antworte bitte mit einer anderen Uhrzeit, einer Optionsnummer oder der Option-ID.")
+            Selection.None ->
+                reply(session, "Ich konnte keine Option zuordnen. Antworte bitte mit einer Optionsnummer, einer Uhrzeit oder der Option-ID.")
         }
 
-    private fun handleSelection(message: String, session: SpecialistSession): DialogState {
-        val selectedOption = session.resolveSelection(message)
-        return if (selectedOption != null) {
-            reply(
-                session.copy(selectedOption = selectedOption, phase = WorkflowPhase.AWAITING_CONFIRMATION),
-                "Ich habe ${selectedOption.id} bei ${selectedOption.providerName} vorgemerkt: ${selectedOption.title} um ${selectedOption.start}. Soll ich den Termin buchen?",
-                recommendations = session.lastResults,
-            )
-        } else {
-            reply(
-                session,
-                "Ich konnte keine Option zuordnen. Antworte bitte mit einer Optionsnummer oder der Option-ID.",
-                recommendations = session.lastResults,
-            )
-        }
+    private fun hold(session: SpecialistSession, option: RecommendationOption): DialogState = reply(
+        session.copy(selectedOption = option, phase = WorkflowPhase.AWAITING_CONFIRMATION),
+        "Ich habe ${option.id} bei ${option.providerName} vorgemerkt: ${option.title} um ${option.start}. Soll ich den Termin buchen?",
+    )
+
+    /** In one line, as a view and the model of its host show only the first one. */
+    private fun SpecialistSession.askForPractice(selection: Selection.Ambiguous): String {
+        val practices = selection.options.joinToString(" oder ") { "${it.title} (Nummer ${lastResults.indexOf(it) + 1})" }
+        return "Um ${selection.time} Uhr haben mehrere Praxen frei: $practices. Welche soll es sein?"
     }
 
     private fun runSearch(session: SpecialistSession): DialogState {
@@ -173,7 +191,7 @@ class SpecialistAgentService(
         val results = providerClients.searchAll(request, specialty = properties.specialty)
         return reply(
             session.copy(lastResults = results, phase = WorkflowPhase.SEARCH_RESULTS_READY),
-            "Ich habe ${results.size} ${properties.doctorLabel}optionen gefunden:\n${results.renderForAgent()}\nWähle bitte eine Optionsnummer.",
+            "Ich habe ${results.countLabel()} gefunden:\n${results.renderForAgent()}\nWähle bitte eine Optionsnummer oder Uhrzeit.",
             recommendations = results,
         )
     }
@@ -245,27 +263,20 @@ class SpecialistAgentService(
         )
     }
 
-    private fun SpecialistSession.resolveSelection(message: String): RecommendationOption? {
-        val indexSelection = Regex("\\b(\\d+)\\b").find(message)?.groupValues?.get(1)?.toIntOrNull()
-        if (indexSelection != null && indexSelection in 1..lastResults.size) {
-            return lastResults[indexSelection - 1]
+    private fun List<RecommendationOption>.countLabel(): String {
+        val practices = byPractice().size
+        return "$size ${properties.doctorLabel}${if (size == 1) "termin" else "termine"} in $practices ${if (practices == 1) "Praxis" else "Praxen"}"
+    }
+
+    /** The options below their practice, numbered by their position in the list. */
+    private fun List<RecommendationOption>.renderForAgent(): String {
+        val numbers = withIndex().associate { (index, option) -> option to index + 1 }
+        return byPractice().joinToString("\n") { practice ->
+            val first = practice.first()
+            "${first.title} | ${first.priceLabel} | ${first.providerName}\n" +
+                practice.joinToString("\n") { "  ${numbers[it]}. ${it.displayStart()}" }
         }
-        return lastResults.firstOrNull { message.contains(it.id, ignoreCase = true) }
     }
-
-    private fun String.isPositiveConfirmation(): Boolean {
-        val normalized = lowercase()
-        return listOf("ja", "bitte buchen", "bestätige", "confirm", "mach das").any { normalized.contains(it) }
-    }
-
-    private fun String.isNegativeConfirmation(): Boolean {
-        val normalized = lowercase()
-        return listOf("nein", "doch nicht", "abbrechen", "stop").any { normalized.contains(it) }
-    }
-
-    private fun List<RecommendationOption>.renderForAgent(): String = mapIndexed { index, option ->
-        "${index + 1}. ${option.title} | ${option.start} | ${option.priceLabel} | ${option.providerName}"
-    }.joinToString("\n")
 
     private fun List<ProviderCatalogClient>.searchAll(
         request: AppointmentSearchRequest,
@@ -280,7 +291,7 @@ class SpecialistAgentService(
                 }
             }, Thread::startVirtualThread)
         }.flatMap { it.join() }
-            .sortedWith(compareBy<RecommendationOption> { it.start }.thenBy { it.providerName }.thenBy { it.id })
+            .sortedByPractice()
 
     private fun RecommendationOption.ensureProvider(
         client: ProviderCatalogClient,

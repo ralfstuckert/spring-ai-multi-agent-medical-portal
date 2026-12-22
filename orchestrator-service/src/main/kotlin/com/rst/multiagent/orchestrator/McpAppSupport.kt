@@ -1,6 +1,8 @@
 package com.rst.multiagent.orchestrator
 
+import com.rst.multiagent.shared.ConversationSnapshot
 import com.rst.multiagent.shared.ConversationStepResult
+import com.rst.multiagent.shared.MessageRole
 import io.modelcontextprotocol.server.McpServerFeatures
 import io.modelcontextprotocol.server.McpSyncServerExchange
 import io.modelcontextprotocol.spec.McpSchema
@@ -45,12 +47,29 @@ object McpAppSupport {
     /**
      * The reply for the model of a host that shows the view: only its first line, which the
      * view also shows as heading, and a note on the view. A model that reads the options
-     * writes them down again, whatever a hint says; the history keeps the full reply.
+     * writes them down again, whatever a hint says; the stored history keeps the full reply.
      */
-    fun shortenedForView(result: ConversationStepResult): ConversationStepResult {
-        val heading = result.assistantMessage.lineSequence().first().trim().removeSuffix(":")
+    fun shortenedForView(result: ConversationStepResult): ConversationStepResult =
+        result.copy(assistantMessage = shortened(result.assistantMessage))
+
+    /**
+     * The conversation for the model of such a host, which reads the options from the history
+     * as well. Replies of one line, like the held option and the booking, stay as they are.
+     */
+    fun shortenedForView(snapshot: ConversationSnapshot): ConversationSnapshot = snapshot.copy(
+        messages = snapshot.messages.map { message ->
+            if (message.role == MessageRole.ASSISTANT && '\n' in message.text.trim()) {
+                message.copy(text = shortened(message.text))
+            } else {
+                message
+            }
+        },
+    )
+
+    private fun shortened(reply: String): String {
+        val heading = reply.trim().lineSequence().first().trim().removeSuffix(":")
         val sentence = if (heading.endsWith('.') || heading.endsWith('?') || heading.endsWith('!')) heading else "$heading."
-        return result.copy(assistantMessage = "$sentence $VIEW_NOTE")
+        return "$sentence $VIEW_NOTE"
     }
 
     /**
