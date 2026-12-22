@@ -1,0 +1,120 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Termine aller Anbieter anzeigen
+Das System SHALL die Termine aller angebundenen Anbieter des Fachgebiets nach Praxis gruppiert und durchgehend nummeriert anzeigen und zu jeder Praxis den Anbieter nennen. Die Praxis mit dem frühesten Termin SHALL zuerst stehen, innerhalb einer Praxis SHALL die Liste nach Beginn sortiert sein.
+
+#### Scenario: Suche nach Zahnarzttermin
+- **WHEN** der Patient "Morgen Zahnarzt in Berlin" schreibt
+- **THEN** enthält die Antwort Termine beider Zahnarzt-Anbieter
+- **AND** die Unterhaltung hat die Phase `SEARCH_RESULTS_READY`
+
+#### Scenario: Suche nach Augenarzttermin
+- **WHEN** der Patient "Morgen Augenarzt in Berlin" schreibt
+- **THEN** enthält die Antwort Termine beider Augenarzt-Anbieter
+- **AND** die Unterhaltung hat die Phase `SEARCH_RESULTS_READY`
+
+#### Scenario: Mehrere Zeiten je Praxis
+- **GIVEN** Praxis X hat Termine um 09:10 und 15:20, Praxis Y hat einen Termin um 10:20
+- **WHEN** die Suche diese Termine liefert
+- **THEN** stehen beide Termine von Praxis X als 1 und 2 unter dieser Praxis
+- **AND** der Termin von Praxis Y folgt als 3
+
+### Requirement: Auswahl vor der Buchung bestätigen lassen
+Das System SHALL einen ausgewählten Termin erst nach ausdrücklicher Bestätigung buchen.
+
+#### Scenario: Termin auswählen
+- **GIVEN** dem Patienten wurde eine Terminliste angezeigt
+- **WHEN** der Patient "1" schreibt
+- **THEN** merkt das System den ersten Termin vor und fragt nach einer Bestätigung
+- **AND** die Unterhaltung hat die Phase `AWAITING_CONFIRMATION`
+
+#### Scenario: Unbekannte Auswahl
+- **GIVEN** dem Patienten wurde eine Terminliste angezeigt
+- **WHEN** seine Antwort zu keinem Termin passt
+- **THEN** bittet das System um eine Optionsnummer, Uhrzeit oder Options-ID
+
+#### Scenario: Bestätigung ablehnen
+- **GIVEN** ein Termin ist vorgemerkt
+- **WHEN** der Patient "nein" schreibt
+- **THEN** wird nichts gebucht
+- **AND** der Patient kann einen anderen Termin aus der Liste wählen
+
+## ADDED Requirements
+
+### Requirement: Termin eindeutig bestimmen
+Das System SHALL einen Termin über seine Options-ID, seine Uhrzeit oder seine Nummer in der Liste erkennen, in dieser Reihenfolge. Eine Options-ID MUST vollständig übereinstimmen. Ziffern einer Options-ID oder einer Uhrzeit MUST NOT als Nummer gelten.
+
+#### Scenario: Auswahl per Uhrzeit
+- **GIVEN** die Liste enthält mindestens zehn Termine und genau einen um 10:20
+- **WHEN** der Patient "10:20" schreibt
+- **THEN** merkt das System den Termin um 10:20 vor, nicht den zehnten der Liste
+
+#### Scenario: Volle Stunde
+- **GIVEN** die Liste enthält genau einen Termin um 11:00
+- **WHEN** der Patient "um 11 Uhr" schreibt
+- **THEN** merkt das System den Termin um 11:00 vor
+
+#### Scenario: Uhrzeit nicht frei
+- **GIVEN** die Liste enthält mindestens zehn Termine, aber keinen um 10:00
+- **WHEN** der Patient "10 Uhr" schreibt
+- **THEN** merkt das System keinen Termin vor und bittet um eine andere Auswahl
+
+#### Scenario: Auswahl per Options-ID
+- **GIVEN** die Liste enthält Termine mit den IDs `X-1` und `X-12`
+- **WHEN** der Patient "X-12" schreibt
+- **THEN** merkt das System den Termin `X-12` vor
+
+### Requirement: Bei mehrdeutiger Uhrzeit nachfragen
+Passt eine Uhrzeit zu Terminen mehrerer Praxen, SHALL das System nachfragen und die passenden Praxen mit ihren Nummern nennen. Es MUST NOT selbst einen dieser Termine auswählen. Ist schon ein Termin vorgemerkt, SHALL ein passender Termin derselben Praxis Vorrang haben.
+
+#### Scenario: Zwei Praxen zur selben Zeit
+- **GIVEN** zwei Praxen haben einen Termin um 14:00 und keiner ist vorgemerkt
+- **WHEN** der Patient "14:00" schreibt
+- **THEN** nennt das System beide Praxen mit der Nummer ihres Termins
+- **AND** es ist kein Termin vorgemerkt
+
+#### Scenario: Gleiche Praxis hat Vorrang
+- **GIVEN** ein Termin von Praxis X ist vorgemerkt, Praxis X und Praxis Y haben beide um 14:00 frei
+- **WHEN** der Patient "lieber 14:00" schreibt
+- **THEN** merkt das System den Termin von Praxis X um 14:00 vor
+
+### Requirement: Vorgemerkten Termin wechseln
+Solange die Bestätigung offen ist, SHALL das System die Wahl eines anderen Termins aus der Liste annehmen, diesen statt des bisherigen vormerken und erneut nach einer Bestätigung fragen. Bleibt die neue Wahl unklar, MUST das System nachfragen und SHALL den bisherigen Termin vorgemerkt lassen.
+
+#### Scenario: Andere Zeit wählen
+- **GIVEN** der Termin um 09:10 ist vorgemerkt
+- **WHEN** der Patient einen anderen Termin der Liste nennt
+- **THEN** ist dieser Termin vorgemerkt und die Phase bleibt `AWAITING_CONFIRMATION`
+- **AND** es wurde nichts gebucht
+
+#### Scenario: Zustimmung mit anderer Zeit
+- **GIVEN** der Termin um 09:10 ist vorgemerkt
+- **WHEN** der Patient "ja, aber lieber 15:20" schreibt und dieselbe Praxis um 15:20 frei hat
+- **THEN** merkt das System den Termin um 15:20 vor und fragt nach einer Bestätigung
+- **AND** es wurde nichts gebucht
+
+#### Scenario: Andere Zeit ist nicht frei
+- **GIVEN** der Termin um 09:10 ist vorgemerkt
+- **WHEN** der Patient "ja, aber um 16:45" schreibt und kein Termin um 16:45 frei ist
+- **THEN** meldet das System, dass die Zeit nicht frei ist, und bucht nichts
+- **AND** der Termin um 09:10 bleibt vorgemerkt
+
+### Requirement: Zustimmung und Ablehnung eindeutig erkennen
+Das System SHALL Zustimmung und Ablehnung nur an ganzen Wörtern erkennen. Enthält eine Nachricht beides, MUST sie als Ablehnung gelten.
+
+#### Scenario: Silbe ist keine Zustimmung
+- **GIVEN** ein Termin ist vorgemerkt
+- **WHEN** der Patient "lieber im Januar" schreibt
+- **THEN** bucht das System nichts und fragt erneut nach einer Bestätigung
+
+#### Scenario: Zustimmung und Ablehnung zugleich
+- **GIVEN** ein Termin ist vorgemerkt
+- **WHEN** der Patient "ja, ach nein, doch nicht" schreibt
+- **THEN** bucht das System nichts und zeigt wieder die Liste
+
+#### Scenario: Zustimmung zum vorgemerkten Termin
+- **GIVEN** der Termin um 09:10 ist vorgemerkt
+- **WHEN** der Patient "ja, den um 09:10" schreibt
+- **THEN** bucht das System diesen Termin

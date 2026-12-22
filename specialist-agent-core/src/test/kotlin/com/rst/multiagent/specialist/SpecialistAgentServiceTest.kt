@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.a2aproject.sdk.spec.Part
 import org.a2aproject.sdk.spec.TextPart
 import org.springframework.ai.agent.InteractionRequiredException
@@ -42,7 +43,7 @@ class SpecialistAgentServiceTest {
         assertEquals(WorkflowPhase.SEARCH_RESULTS_READY, searchReply.workflowState.phase)
         assertEquals(listOf("A-1", "B-1", "A-2", "B-2"), searchReply.recommendations.map { it.id })
         assertEquals("$specialty-provider-a", searchReply.recommendations.first().providerId)
-        assertTrue(searchReply.assistantMessage.contains("4 ${doctorLabel}optionen"))
+        assertTrue(searchReply.assistantMessage.contains("4 ${doctorLabel}termine in 4 Praxen"))
         assertTrue(searchReply.assistantMessage.contains(providerAName))
 
         val selectionReply = say("1")
@@ -59,7 +60,7 @@ class SpecialistAgentServiceTest {
     fun `continues the dialog after a restart`() {
         val client = TaskClient(newServicePerMessage = true) { newService(store = it) }
 
-        assertTrue(client.say("Morgen Zahnarzt in Berlin").assistantMessage.contains("4 Zahnarztoptionen"))
+        assertTrue(client.say("Morgen Zahnarzt in Berlin").assistantMessage.contains("4 Zahnarzttermine"))
         assertEquals(WorkflowPhase.AWAITING_CONFIRMATION, client.say("2").workflowState.phase)
         val taskId = client.taskId
         assertEquals(setOf(taskId), client.store.rows.keys)
@@ -99,6 +100,127 @@ class SpecialistAgentServiceTest {
     }
 
     @Test
+    fun `lists the options by practice, the one with the earliest option first`() {
+        val client = TaskClient { newService(store = it, clients = practices()) }
+
+        val reply = client.say("2027-01-15 Zahnarzt in Berlin")
+
+        assertEquals((1..12).map { "X-$it" }, reply.recommendations.map { it.id })
+        assertEquals(
+            """
+            Ich habe 12 Zahnarzttermine in 3 Praxen gefunden:
+            Praxis Eins | Kasse | Verbund A
+              1. 15.01.2027, 09:10 Uhr
+              2. 15.01.2027, 09:50 Uhr
+              3. 15.01.2027, 14:00 Uhr
+              4. 15.01.2027, 15:20 Uhr
+            Praxis Zwei | Kasse | Verbund A
+              5. 15.01.2027, 09:30 Uhr
+              6. 15.01.2027, 11:00 Uhr
+              7. 15.01.2027, 12:00 Uhr
+              8. 15.01.2027, 13:00 Uhr
+            Praxis Drei | Kasse | Verbund B
+              9. 15.01.2027, 10:20 Uhr
+              10. 15.01.2027, 14:00 Uhr
+              11. 15.01.2027, 16:00 Uhr
+              12. 15.01.2027, 17:00 Uhr
+            Wähle bitte eine Optionsnummer oder Uhrzeit.
+            """.trimIndent(),
+            reply.assistantMessage,
+        )
+    }
+
+    @Test
+    fun `asks for the practice if several are free at the named time`() {
+        val client = TaskClient { newService(store = it, clients = practices()) }
+        client.say("2027-01-15 Zahnarzt in Berlin")
+
+        val ambiguous = client.say("14:00")
+        assertEquals(WorkflowPhase.SEARCH_RESULTS_READY, ambiguous.workflowState.phase)
+        assertEquals(null, ambiguous.workflowState.context["selectedOptionId"])
+        assertEquals(
+            "Um 14:00 Uhr haben mehrere Praxen frei: Praxis Eins (Nummer 3) oder Praxis Drei (Nummer 10). Welche soll es sein?",
+            ambiguous.assistantMessage,
+        )
+        assertEquals("X-10", client.say("10").workflowState.context["selectedOptionId"])
+    }
+
+    @Test
+    fun `does not take a time nobody offers as number`() {
+        val client = TaskClient { newService(store = it, clients = practices()) }
+        client.say("2027-01-15 Zahnarzt in Berlin")
+
+        val reply = client.say("10 Uhr")
+        assertEquals(WorkflowPhase.SEARCH_RESULTS_READY, reply.workflowState.phase)
+        assertTrue(reply.assistantMessage.startsWith("Um 10:00 Uhr ist kein Termin frei."))
+    }
+
+    /** X-1 at 09:10 in Praxis Eins is held; an empty [held] means back to the list. */
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        textBlock = """
+            X-2                             | X-2 | Ich habe X-2
+            2                               | X-2 | Ich habe X-2
+            ja, aber lieber 15:20           | X-4 | Ich habe X-4
+            ja, 15:20 statt 09:10           | X-4 | Ich habe X-4
+            nein, lieber 9:50               | X-2 | Ich habe X-2
+            lieber 14:00                    | X-3 | Ich habe X-3
+            um 11 Uhr                       | X-6 | Ich habe X-6
+            ja, aber um 16:45               | X-1 | Um 16:45 Uhr ist kein Termin frei.
+            nein                            |     | Alles klar.
+            ja, ach nein, doch nicht        |     | Alles klar.
+            lieber im Januar                | X-1 | Bitte bestätige
+            vielleicht                      | X-1 | Bitte bestätige""",
+    )
+    fun `changes, keeps or drops the held option without booking`(message: String, held: String?, answer: String) {
+        val clients = practices()
+        val client = TaskClient { newService(store = it, clients = clients) }
+        client.say("2027-01-15 Zahnarzt in Berlin")
+        client.say("1")
+
+        val reply = client.say(message)
+
+        assertTrue(reply.assistantMessage.startsWith(answer), reply.assistantMessage)
+        assertEquals(held, reply.workflowState.context["selectedOptionId"])
+        assertEquals(if (held == null) WorkflowPhase.SEARCH_RESULTS_READY else WorkflowPhase.AWAITING_CONFIRMATION, reply.workflowState.phase)
+        assertTrue(clients.all { it.booked.isEmpty() })
+    }
+
+    @Test
+    fun `keeps the held option while a time fits several other practices`() {
+        val client = TaskClient { newService(store = it, clients = practices()) }
+        client.say("2027-01-15 Zahnarzt in Berlin")
+        client.say("11 Uhr")
+
+        val reply = client.say("ja, aber 14:00")
+        assertTrue(reply.assistantMessage.startsWith("Um 14:00 Uhr haben mehrere Praxen frei"))
+        assertEquals("X-6", reply.workflowState.context["selectedOptionId"])
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["ja", "Ja!", "jawohl", "bitte buchen", "Bestätige ich", "confirm", "mach das", "ja, den um 09:10", "ja, X-1", "ja, die 1"])
+    fun `books the held option once the patient agrees`(message: String) {
+        val clients = practices()
+        val client = TaskClient { newService(store = it, clients = clients) }
+        client.say("2027-01-15 Zahnarzt in Berlin")
+        client.say("1")
+
+        assertEquals("BOOK-X-1", client.say(message).booking?.reference)
+        assertEquals(listOf("X-1"), clients.flatMap { it.booked })
+    }
+
+    @Test
+    fun `books the option changed to after a restart`() {
+        val client = TaskClient(newServicePerMessage = true) { newService(store = it, clients = practices()) }
+        client.say("2027-01-15 Zahnarzt in Berlin")
+        client.say("1")
+        client.say("15:20")
+
+        assertEquals("BOOK-X-4", client.say("ja").booking?.reference)
+    }
+
+    @Test
     fun `rejects a database schema that is not a plain name`() {
         assertThrows<IllegalArgumentException> {
             properties("dentist", "Zahnarzt").copy(databaseSchema = "dentist; DROP TABLE x")
@@ -111,15 +233,33 @@ class SpecialistAgentServiceTest {
         providerAName: String = "Praxisverbund Zahn Nord",
         providerBName: String = "Praxisverbund Zahn Süd",
         store: CheckpointStore = JsonTextCheckpointStore(),
+        clients: List<ProviderCatalogClient> = listOf(
+            TestProviderClient("$specialty-provider-a", providerAName, listOf("A-1" to "09:00", "A-2" to "12:00")),
+            TestProviderClient("$specialty-provider-b", providerBName, listOf("B-1" to "10:00", "B-2" to "15:00")),
+        ),
     ) = SpecialistAgentService(
         properties = properties(specialty, doctorLabel),
         providerCatalog = object : ProviderCatalog {
-            override val clients = listOf(
-                TestProviderClient("$specialty-provider-a", providerAName, listOf("A-1" to "09:00", "A-2" to "12:00")),
-                TestProviderClient("$specialty-provider-b", providerBName, listOf("B-1" to "10:00", "B-2" to "15:00")),
-            )
+            override val clients = clients
         },
         checkpointStore = store,
+    )
+
+    /** Three practices of two providers with twelve options, two of them at 14:00. */
+    private fun practices() = listOf(
+        TestProviderClient(
+            "provider-b",
+            "Verbund B",
+            listOf("X-9" to "10:20", "X-10" to "14:00", "X-11" to "16:00", "X-12" to "17:00"),
+        ) { "Praxis Drei" },
+        TestProviderClient(
+            "provider-a",
+            "Verbund A",
+            listOf(
+                "X-5" to "09:30", "X-6" to "11:00", "X-7" to "12:00", "X-8" to "13:00",
+                "X-4" to "15:20", "X-1" to "09:10", "X-2" to "09:50", "X-3" to "14:00",
+            ),
+        ) { id -> if (id in setOf("X-1", "X-2", "X-3", "X-4")) "Praxis Eins" else "Praxis Zwei" },
     )
 
     private fun properties(specialty: String, doctorLabel: String) = SpecialistAgentProperties(
@@ -134,15 +274,28 @@ class SpecialistAgentServiceTest {
         override val providerId: String,
         override val providerName: String,
         private val options: List<Pair<String, String>>,
+        /** Names the practice of an option; null for a provider that names none. */
+        private val practice: ((String) -> String)? = null,
     ) : ProviderCatalogClient {
+        val booked = mutableListOf<String>()
 
         override fun search(request: AppointmentSearchRequest): SearchResponse = SearchResponse(
             options.map { (id, time) ->
-                RecommendationOption(id, "Praxis $id", "Checkup", "${request.appointmentDate} $time", "Kasse")
+                RecommendationOption(
+                    id = id,
+                    title = practice?.invoke(id) ?: "Praxis $id",
+                    description = "Checkup",
+                    start = "${request.appointmentDate} $time",
+                    priceLabel = "Kasse",
+                    practiceId = practice?.invoke(id).orEmpty(),
+                )
             },
         )
 
-        override fun book(optionId: String): BookingConfirmation = BookingConfirmation("BOOK-$optionId", "Booked $optionId")
+        override fun book(optionId: String): BookingConfirmation {
+            booked += optionId
+            return BookingConfirmation("BOOK-$optionId", "Booked $optionId")
+        }
     }
 
     /**

@@ -18,14 +18,26 @@ app:
     specialty: ophthalmologist
     appointment-label: Augenarzttermin
     reference-prefix: OPH-PROV-B
-    options:
-      - id: OPB-1
+    practices:
+      - id: augenpraxis
         title: Augenpraxis
-        description: Mittagstermin für Routinekontrolle
-        time: "12:10"
+        description: Termin für Routinekontrolle
         price-label: Privat
-      - id: OPB-2
+        slots:
+          - id: OPB-1
+            time: "12:10"
+          - id: OPB-2
+            time: "12:50"
+          - id: OPB-3
+            time: "15:00"
+      - id: sehzentrum
         title: Sehzentrum
-        description: Abendtermin mit kurzer Wartezeit
-        time: "18:05"
+        description: Später Termin mit kurzer Wartezeit
         price-label: Kasse/Privat
+        slots:
+          - id: OPB-4
+            time: "17:10"
+          - id: OPB-5
+            time: "18:05"
+          - id: OPB-6
+            time: "18:45"

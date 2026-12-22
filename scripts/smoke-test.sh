@@ -416,10 +416,15 @@ dentist_selection="$(post_json "http://localhost:8080/api/conversations/$dentist
 assert_json_equals "$dentist_selection" "workflowPhase" "AWAITING_CONFIRMATION"
 assert_contains "$dentist_selection" "vorgemerkt"
 
+# Another time of the same practice replaces the held one; nothing is booked yet
+dentist_change="$(post_json "http://localhost:8080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"lieber 09:50"}')"
+assert_json_equals "$dentist_change" "workflowPhase" "AWAITING_CONFIRMATION"
+assert_contains "$dentist_change" "DPA-2"
+
 dentist_booking="$(post_json "http://localhost:8080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"ja"}')"
 assert_json_equals "$dentist_booking" "status" "COMPLETED"
 assert_json_equals "$dentist_booking" "workflowPhase" "BOOKED"
-assert_contains "$dentist_booking" "DEN-PROV-A-DPA-1"
+assert_contains "$dentist_booking" "DEN-PROV-A-DPA-2"
 log "Dentist-Flow erfolgreich gebucht."
 
 ophthalmologist_conversation="$(post_json "http://localhost:8080/api/conversations")"

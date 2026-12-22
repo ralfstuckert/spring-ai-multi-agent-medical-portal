@@ -14,12 +14,12 @@ data class ProviderProperties(
     val specialty: String = "",
     val appointmentLabel: String = "",
     val referencePrefix: String = "",
-    val options: List<ProviderOption> = emptyList(),
+    val practices: List<ProviderPractice> = emptyList(),
 ) {
     init {
         require(
             listOf(id, name, label, specialty, appointmentLabel, referencePrefix).all(String::isNotBlank) &&
-                options.isNotEmpty(),
+                practices.isNotEmpty() && practices.all { it.slots.isNotEmpty() },
         ) {
             "Provider configuration (app.provider) is missing or incomplete. Start the mock with one of the profiles " +
                 "dentist-a, dentist-b, ophthalmologist-a or ophthalmologist-b."
@@ -27,13 +27,19 @@ data class ProviderProperties(
     }
 }
 
-/** The city and the date of the search are added to [title] and [time]. */
-data class ProviderOption(
+/** The city of the search is added to [title]. */
+data class ProviderPractice(
     val id: String,
     val title: String,
     val description: String,
-    val time: String,
     val priceLabel: String,
+    val slots: List<ProviderSlot> = emptyList(),
+)
+
+/** A free time of a practice; the date of the search is added to [time]. */
+data class ProviderSlot(
+    val id: String,
+    val time: String,
 )
 
 @Component
@@ -42,17 +48,20 @@ class ProviderCatalog(
 ) {
 
     fun search(city: String, appointmentDate: String): SearchResponse = SearchResponse(
-        options = properties.options.map { option ->
-            RecommendationOption(
-                id = option.id,
-                title = "${option.title} $city",
-                description = option.description,
-                start = "$appointmentDate ${option.time}",
-                priceLabel = option.priceLabel,
-                providerId = properties.id,
-                providerName = properties.name,
-                specialty = properties.specialty,
-            )
+        options = properties.practices.flatMap { practice ->
+            practice.slots.map { slot ->
+                RecommendationOption(
+                    id = slot.id,
+                    title = "${practice.title} $city",
+                    description = practice.description,
+                    start = "$appointmentDate ${slot.time}",
+                    priceLabel = practice.priceLabel,
+                    providerId = properties.id,
+                    providerName = properties.name,
+                    specialty = properties.specialty,
+                    practiceId = practice.id,
+                )
+            }
         },
     )
 

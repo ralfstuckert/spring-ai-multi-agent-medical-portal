@@ -23,32 +23,50 @@ Ein Fachagent SHALL eine A2UI-Oberfläche nur dann mitsenden, wenn die Nachricht
 - **THEN** nennt sie die A2UI-Erweiterung in Version 1.0 mit dem Basis-Katalog
 
 ### Requirement: Oberfläche je Dialogschritt
-Die Oberfläche SHALL dem Stand des Dialogs folgen: Bei Suchergebnissen zeigt sie jede Option mit Praxis, Zeit, Anbieter und Preis und je einer Schaltfläche zur Auswahl. Bei einer vorgemerkten Option zeigt sie diese mit den Schaltflächen "Buchen" und "Nicht buchen". Nach der Buchung zeigt sie die Buchungsreferenz ohne Schaltflächen. In den übrigen Schritten zeigt sie den Antworttext.
+Die Oberfläche SHALL dem Stand des Dialogs folgen: Bei Suchergebnissen zeigt sie je Praxis eine Karte mit Name, Anbieter, Beschreibung und Preis und je Termin eine Schaltfläche mit der Uhrzeit. Bei einem vorgemerkten Termin zeigt sie Praxis, Datum und Uhrzeit, die anderen Zeiten der Praxis als Schaltflächen und die Schaltflächen "Termin buchen" und "Andere Praxis". Nach der Buchung zeigt sie die Buchungsreferenz ohne Schaltflächen. In den übrigen Schritten zeigt sie den Antworttext.
 
 #### Scenario: Suchergebnisse
 - **GIVEN** der Aufrufer hat A2UI angekündigt
-- **WHEN** die Suche vier Optionen liefert
-- **THEN** zeigt die Oberfläche vier Optionen mit je einer Auswahl-Schaltfläche
+- **WHEN** die Suche zwei Praxen mit je drei Terminen liefert
+- **THEN** zeigt die Oberfläche zwei Karten mit je drei Zeit-Schaltflächen in zeitlicher Reihenfolge
 
 #### Scenario: Vorgemerkte Option
-- **GIVEN** der Aufrufer hat A2UI angekündigt und eine Option ausgewählt
-- **THEN** zeigt die Oberfläche die Option mit "Buchen" und "Nicht buchen"
+- **GIVEN** der Aufrufer hat A2UI angekündigt und einen von drei Terminen einer Praxis ausgewählt
+- **WHEN** der Agent antwortet
+- **THEN** zeigt die Oberfläche den Termin mit "Termin buchen" und "Andere Praxis"
+- **AND** die beiden anderen Zeiten der Praxis als Schaltflächen, aber keine Zeiten anderer Praxen
+
+#### Scenario: Praxis mit nur einem Termin
+- **GIVEN** der vorgemerkte Termin ist der einzige seiner Praxis
+- **WHEN** der Agent die Bestätigung zeigt
+- **THEN** enthält die Oberfläche keinen Abschnitt für andere Zeiten
 
 #### Scenario: Buchung
-- **GIVEN** der Aufrufer hat A2UI angekündigt und die Buchung bestätigt
+- **GIVEN** der Aufrufer hat A2UI angekündigt
+- **WHEN** er die Buchung bestätigt
 - **THEN** zeigt die Oberfläche die Buchungsreferenz und keine Schaltflächen
 
 ### Requirement: Klick wirkt wie Texteingabe
-Ein Fachagent SHALL einen Klick aus der Oberfläche wie die entsprechende Texteingabe behandeln: die Auswahl der n-ten Option wie "n", "Buchen" wie "ja", "Nicht buchen" wie "nein". Ein Klick, der nicht zum Dialogstand passt, MUST wie die entsprechende Texteingabe beantwortet werden.
+Ein Fachagent SHALL einen Klick aus der Oberfläche wie die entsprechende Texteingabe behandeln: die Auswahl einer Zeit wie die Options-ID des Termins, "Termin buchen" wie "ja", "Andere Praxis" wie "nein". Ein Klick, der nicht zum Dialogstand passt, MUST wie die entsprechende Texteingabe beantwortet werden.
 
 #### Scenario: Option per Klick wählen
-- **GIVEN** die Oberfläche zeigt vier Optionen
-- **WHEN** der Aufrufer einen Klick auf die zweite Option sendet
-- **THEN** antwortet der Agent wie auf die Eingabe "2"
+- **GIVEN** die Oberfläche zeigt mehrere Zeiten
+- **WHEN** der Aufrufer einen Klick auf die Zeit des Termins `X-12` sendet
+- **THEN** antwortet der Agent wie auf die Eingabe "X-12"
+
+#### Scenario: Zeit per Klick wechseln
+- **GIVEN** ein Termin ist vorgemerkt und die Oberfläche zeigt andere Zeiten der Praxis
+- **WHEN** der Aufrufer einen Klick auf eine dieser Zeiten sendet
+- **THEN** ist dieser Termin vorgemerkt und es wurde nichts gebucht
+
+#### Scenario: Zurück zur Übersicht
+- **GIVEN** ein Termin ist vorgemerkt
+- **WHEN** der Aufrufer einen Klick auf "Andere Praxis" sendet
+- **THEN** zeigt die Oberfläche wieder die Karten aller Praxen
 
 #### Scenario: Per Klick buchen
 - **GIVEN** eine Option ist vorgemerkt
-- **WHEN** der Aufrufer einen Klick auf "Buchen" sendet
+- **WHEN** der Aufrufer einen Klick auf "Termin buchen" sendet
 - **THEN** bucht der Agent die Option und schließt den Task ab
 
 ### Requirement: Oberfläche als MCP App ausliefern
@@ -72,8 +90,8 @@ Das Portal SHALL am Tool `conversation_step` auf eine UI-Ressource verweisen und
 Ein Patient SHALL in einem MCP-Host mit MCP Apps einen Termin nach seiner ersten Nachricht allein per Klick auswählen und buchen können, in einer einzigen Ansicht je Auftrag. Gibt der Host den Modellkontext an das Sprachmodell weiter, SHALL das Modell danach wissen, was gebucht ist.
 
 #### Scenario: Termin in Claude Desktop buchen
-- **WHEN** der Patient in Claude Desktop "Morgen Zahnarzt in Berlin" schreibt, eine Option anklickt und "Buchen" anklickt
-- **THEN** zeigt dieselbe Ansicht nacheinander die vorgemerkte Option und die Buchungsreferenz
+- **WHEN** der Patient in Claude Desktop "Morgen Zahnarzt in Berlin" schreibt, eine Zeit anklickt, zu einer anderen Zeit der Praxis wechselt und "Termin buchen" anklickt
+- **THEN** zeigt dieselbe Ansicht nacheinander die beiden vorgemerkten Termine und die Buchungsreferenz des zweiten
 
 #### Scenario: Neue Bitte nach Buchung per Klick
 - **GIVEN** der Patient hat in Claude Desktop einen Zahnarzttermin per Klick gebucht
@@ -81,7 +99,7 @@ Ein Patient SHALL in einem MCP-Host mit MCP Apps einen Termin nach seiner ersten
 - **THEN** zeigt das Modell Augenarzttermine und fragt nicht mehr nach einer Auswahl für den Zahnarzttermin
 
 #### Scenario: Termin in MCPJam buchen
-- **WHEN** der Patient in MCPJam "Morgen Zahnarzt in Berlin" schreibt, eine Option anklickt und "Buchen" anklickt
+- **WHEN** der Patient in MCPJam "Morgen Zahnarzt in Berlin" schreibt, eine Zeit anklickt und "Termin buchen" anklickt
 - **THEN** zeigt dieselbe Ansicht die Buchungsreferenz
 
 ### Requirement: Klick aktualisiert die Ansicht an Ort und Stelle
@@ -89,9 +107,9 @@ Das Portal SHALL ein Tool anbieten, mit dem die MCP App einen Klick sendet. Das 
 
 #### Scenario: Option über die App wählen
 - **GIVEN** die Unterhaltung ist dem Zahnarzt-Agenten zugewiesen und zeigt Suchergebnisse
-- **WHEN** die App einen Klick auf die erste Option sendet
+- **WHEN** die App einen Klick auf die erste Zeit sendet
 - **THEN** meldet das Ergebnis die Phase `AWAITING_CONFIRMATION`
-- **AND** enthält die Oberfläche mit "Buchen" und "Nicht buchen"
+- **AND** enthält die Oberfläche mit "Termin buchen" und "Andere Praxis"
 
 #### Scenario: Klick vor der Zuweisung
 - **WHEN** die App einen Klick für eine Unterhaltung ohne zugewiesenen Agenten sendet
@@ -99,7 +117,7 @@ Das Portal SHALL ein Tool anbieten, mit dem die MCP App einen Klick sendet. Das 
 
 #### Scenario: Klick scheitert
 - **GIVEN** das Portal antwortet auf einen Klick mit einem Tool-Fehler
-- **WHEN** der Patient in der Ansicht "Buchen" anklickt
+- **WHEN** der Patient in der Ansicht "Termin buchen" anklickt
 - **THEN** zeigt die Ansicht, dass der Klick nicht angekommen ist
 - **AND** nimmt weitere Klicks an
 
@@ -129,7 +147,7 @@ Enthält ein Tool-Ergebnis eine A2UI-Oberfläche, SHALL es die A2UI-Nachrichten 
 - **THEN** zeigt sie die Oberfläche aus `_meta`
 
 ### Requirement: Optionen nicht doppelt im Chat
-Enthält ein Tool-Ergebnis eine A2UI-Oberfläche, SHALL der Antworttext darin nur die erste Zeile der Antwort des Fachagenten enthalten, ergänzt um den Hinweis, dass die Ansicht die Einzelheiten zeigt und Klicks annimmt. Die vollständige Antwort MUST im Verlauf der Unterhaltung erhalten bleiben. Ohne Oberfläche MUST der Antworttext vollständig bleiben.
+Enthält ein Tool-Ergebnis eine A2UI-Oberfläche, SHALL der Antworttext darin nur die erste Zeile der Antwort des Fachagenten enthalten, ergänzt um den Hinweis auf die Ansicht. Hat der MCP-Client MCP Apps angekündigt, SHALL auch der Verlauf in Tool-Ergebnissen mehrzeilige Antworten so kürzen. Gespeichert und über REST MUST die vollständige Antwort erhalten bleiben, ebenso in Tool-Ergebnissen für Clients ohne MCP Apps.
 
 #### Scenario: Suchergebnisse mit Ansicht
 - **GIVEN** der MCP-Client hat MCP Apps angekündigt
@@ -139,8 +157,14 @@ Enthält ein Tool-Ergebnis eine A2UI-Oberfläche, SHALL der Antworttext darin nu
 
 #### Scenario: Einzelheiten nachlesen
 - **GIVEN** der Antworttext eines Schritts wurde für die Ansicht gekürzt
-- **WHEN** der Client `get_conversation_state` aufruft
+- **WHEN** ein Client die Unterhaltung über REST oder als MCP-Client ohne MCP Apps abruft
 - **THEN** enthält der Verlauf die vollständige Antwort des Fachagenten mit allen Optionen
+
+#### Scenario: Verlauf mit Ansicht
+- **GIVEN** der MCP-Client hat MCP Apps angekündigt und Suchergebnisse erhalten
+- **WHEN** er `get_conversation_state` aufruft
+- **THEN** enthält der Verlauf keine einzelne Option, sondern den Verweis auf die Ansicht
+- **AND** einzeilige Antworten wie Vormerkung und Buchung mit Referenz bleiben unverändert
 
 #### Scenario: Suchergebnisse ohne Ansicht
 - **GIVEN** der MCP-Client hat MCP Apps nicht angekündigt

@@ -60,7 +60,7 @@ Die editierbare Mermaid-Quelle liegt zusätzlich in [medical-portal-architecture
 
 ## Oberflächen mit A2UI
 
-Die Fachagenten beschreiben jeden Schritt des Dialogs zusätzlich als A2UI-1.0-Oberfläche im Basis-Katalog: Optionen mit „Wählen“, die vorgemerkte Option mit „Buchen“ und „Andere Option“, die Buchung mit Referenz. Sie senden die Oberfläche nur, wenn der Aufrufer in seiner A2A-Nachricht ankündigt, dass er A2UI darstellen kann.
+Die Fachagenten beschreiben jeden Schritt des Dialogs zusätzlich als A2UI-1.0-Oberfläche im Basis-Katalog: eine Karte je Praxis mit ihren freien Zeiten als Schaltflächen, den vorgemerkten Termin mit den anderen Zeiten der Praxis, „Termin buchen“ und „Andere Praxis“, die Buchung mit Referenz. Sie senden die Oberfläche nur, wenn der Aufrufer in seiner A2A-Nachricht ankündigt, dass er A2UI darstellen kann.
 
 - Der Orchestrator kündigt A2UI nur an, wenn der MCP-Client MCP Apps unterstützt. Er legt die Oberfläche in `_meta["org.a2ui/ui"].messages` des Ergebnisses von `conversation_step`. Hosts geben `_meta` an die App und nicht ans Modell; das Modell bekommt nur die erste Zeile der Agentenantwort und einen Verweis auf die Ansicht.
 - Die MCP App `ui://medical-portal/appointment` stellt die Oberfläche im Host dar. Sie kennt weder Fachgebiete noch Dialog.
@@ -165,6 +165,7 @@ Das aktuelle gemeinsame Modell reicht für ein einzelnes Backend pro Fachgebiet 
   - `providerId`
   - `providerName`
   - optional `specialty`
+  - optional `practiceId`: Termine desselben Anbieters mit derselben Kennung sind Zeiten einer Praxis
 - `BookingConfirmation` enthält zusätzlich:
   - `providerId`
   - `providerName`

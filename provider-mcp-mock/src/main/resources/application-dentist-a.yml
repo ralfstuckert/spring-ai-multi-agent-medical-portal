@@ -18,14 +18,28 @@ app:
     specialty: dentist
     appointment-label: Zahnarzttermin
     reference-prefix: DEN-PROV-A
-    options:
-      - id: DPA-1
+    practices:
+      - id: praxis-mitte
         title: Praxis Mitte
         description: Kontrolltermin mit kurzer Wartezeit
-        time: "09:10"
         price-label: Kasse
-      - id: DPA-2
+        slots:
+          - id: DPA-1
+            time: "09:10"
+          - id: DPA-2
+            time: "09:50"
+          - id: DPA-3
+            time: "11:30"
+          - id: DPA-4
+            time: "15:20"
+      - id: praxis-spreebogen
         title: Praxis Spreebogen
         description: Nachmittagstermin mit digitalem Röntgen
-        time: "13:40"
         price-label: Kasse/Privat
+        slots:
+          - id: DPA-5
+            time: "13:40"
+          - id: DPA-6
+            time: "14:00"
+          - id: DPA-7
+            time: "16:10"

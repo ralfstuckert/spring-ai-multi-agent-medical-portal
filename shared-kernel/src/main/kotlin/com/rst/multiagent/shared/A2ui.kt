@@ -84,10 +84,8 @@ object AppointmentActions {
     const val DECLINE_BOOKING = "decline_booking"
 
     fun text(action: A2ui.Action): String = when (action.name) {
-        SELECT_OPTION -> when (val number = action.context["number"]) {
-            is Number -> number.toInt().toString()
-            else -> number.toString()
-        }
+        // Without an ID the text names no option, so the agent asks for one
+        SELECT_OPTION -> (action.context["optionId"] as? String)?.takeIf { it.isNotBlank() } ?: action.name
         CONFIRM_BOOKING -> "ja"
         DECLINE_BOOKING -> "nein"
         else -> action.name

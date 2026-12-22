@@ -170,17 +170,19 @@ Findet Claude Desktop `npx` nicht, den vollen Pfad eintragen, etwa `/opt/homebre
 
 1. Stack starten: `bash scripts/demo-stack.sh start`. Erst danach Claude Desktop starten oder den Server dort neu verbinden.
 2. In einem neuen Chat schreiben: „Ich brauche morgen einen Zahnarzttermin in Berlin.“
-   Claude ruft `conversation_step` auf, der Orchestrator wählt per LLM den Zahnarzt-Agenten und spricht ihn per A2A an. Unter der Antwort erscheint nach einigen Sekunden die Terminansicht mit vier Optionen.
-3. Bei einer Option „Wählen“ klicken.
-   Die App schickt den Klick per `conversation_action` am Modell vorbei an den Zahnarzt-Agenten. Dieselbe Ansicht zeigt ohne Modellrunde die gewählte Option mit „Buchen“ und „Andere Option“.
-4. „Buchen“ klicken. Dieselbe Ansicht zeigt die Buchungsreferenz.
+   Claude ruft `conversation_step` auf, der Orchestrator wählt per LLM den Zahnarzt-Agenten und spricht ihn per A2A an. Unter der Antwort erscheint nach einigen Sekunden die Terminansicht mit einer Karte je Praxis und ihren freien Zeiten.
+3. In einer Karte eine Zeit anklicken, etwa 09:10 bei „Praxis Mitte Berlin“.
+   Die App schickt den Klick per `conversation_action` am Modell vorbei an den Zahnarzt-Agenten. Dieselbe Ansicht zeigt ohne Modellrunde den vorgemerkten Termin mit „Termin buchen“ und „Andere Praxis“.
+   Unter „Andere Zeiten“ stehen die übrigen Zeiten der Praxis; ein Klick darauf wechselt den Termin. „Andere Praxis“ führt zurück zu allen Karten.
+4. „Termin buchen“ klicken. Dieselbe Ansicht zeigt die Buchungsreferenz.
 5. Schreiben: „Danke. Ich brauche außerdem einen Augenarzttermin in Berlin, auch morgen.“
-   Claude kennt die Zahnarztbuchung aus dem Modellkontext, den die App nach jedem Klick meldet. Der Orchestrator wechselt zum Augenarzt-Agenten, eine neue Ansicht zeigt dessen Optionen.
+   Claude kennt die Zahnarztbuchung aus dem Modellkontext, den die App nach jedem Klick meldet. Der Orchestrator wechselt zum Augenarzt-Agenten, eine neue Ansicht zeigt dessen Praxen und Zeiten.
 6. Zum Schluss `bash scripts/demo-stack.sh stop`.
 
 Hinweise:
 - Claude schreibt seine Antwort, bevor der Patient klickt. Ihr Text gibt den Stand vor den Klicks wieder; die Ansicht zeigt den aktuellen.
 - Die Antwortvorschläge, die Claude unter seine Antwort setzt, kommen von Claude, nicht vom Portal.
+- Statt zu klicken kann der Patient eine Uhrzeit schreiben, etwa „11 Uhr“. Um 14:00 Uhr haben zwei Zahnarztpraxen frei, um 15:00 Uhr zwei Augenarztpraxen: Dann fragt der Agent nach der Praxis.
 - „Morgen“ rechnet der Fachagent nach dem Systemdatum um, die Mocks liefern Termine an diesem Tag.
 
 ### Mit MCPJam prüfen
@@ -265,7 +267,7 @@ Verfügbare Portal-Tools:
 
 `conversation_step` verweist in `_meta` auf die MCP App `ui://medical-portal/appointment` (für ChatGPT zusätzlich als `openai/outputTemplate`). Hat der Client bei `initialize` MCP Apps angekündigt, enthält das Ergebnis die A2UI-Oberfläche des Fachagenten in `_meta["org.a2ui/ui"].messages`, wie es die A2UI-Erweiterung für MCP vorsieht. Hosts geben `_meta` an die App, nicht an das Modell. Eine eingebettete Ressource im `content` gäbe Claude Desktop dem Modell statt der App, auch mit `audience: ["user"]`.
 
-Das Modell bekommt dann nur die erste Zeile der Antwort und einen Verweis auf die Ansicht, damit es die Optionen nicht noch einmal als Liste schreibt; der Verlauf in `get_conversation_state` behält die volle Antwort. Ein Klick ruft das Tool `conversation_action` auf, das nur die App sieht (`visibility: ["app"]`). Es leitet den Klick ohne erneutes Routing per A2A an den zugewiesenen Fachagenten, die App zeigt dessen Antwort in derselben Ansicht. Danach meldet sie den Antworttext per `ui/update-model-context` an den Host.
+Das Modell bekommt dann nur die erste Zeile der Antwort und einen Verweis auf die Ansicht, damit es die Optionen nicht noch einmal als Liste schreibt; auch der Verlauf in `get_conversation_state` ist für solche Clients so gekürzt. Gespeichert, über REST und für Clients ohne MCP Apps bleibt die volle Antwort erhalten. Ein Klick ruft das Tool `conversation_action` auf, das nur die App sieht (`visibility: ["app"]`). Es leitet den Klick ohne erneutes Routing per A2A an den zugewiesenen Fachagenten, die App zeigt dessen Antwort in derselben Ansicht. Danach meldet sie den Antworttext per `ui/update-model-context` an den Host.
 
 Prüfen mit MCPJam:
 
