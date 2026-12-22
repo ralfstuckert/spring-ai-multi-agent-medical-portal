@@ -1,16 +1,17 @@
 flowchart LR
     Patient["Patient"]
 
-    subgraph Host["MCP-Host: ChatGPT / MCPJam"]
+    subgraph Host["MCP-Host: Claude Desktop / MCPJam / ChatGPT"]
         HostLLM["Sprachmodell des Hosts"]
         App["MCP App ui://medical-portal/appointment<br/>A2UI-Renderer im iframe"]
     end
 
     Patient -->|Chat| HostLLM
     Patient -->|Klick| App
-    App -->|"ui/message: Ich wähle Option 2."| HostLLM
+    App -.->|"ui/update-model-context"| HostLLM
     HostLLM <-->|"MCP conversation_step"| Portal
-    Portal -->|"Tool-Ergebnis mit a2ui:// Ressource"| App
+    Portal -->|"A2UI in _meta org.a2ui/ui"| App
+    App <-->|"MCP conversation_action<br/>nur für die App"| Portal
     Patient -.->|REST / SSE| Portal
 
     Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]

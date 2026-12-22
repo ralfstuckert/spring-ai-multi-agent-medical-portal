@@ -1,7 +1,9 @@
 package com.rst.multiagent.orchestrator
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.fasterxml.jackson.module.kotlin.convertValue
 import com.fasterxml.jackson.module.kotlin.readValue
+import com.rst.multiagent.shared.A2ui
 import com.rst.multiagent.shared.AgentReply
 import com.rst.multiagent.shared.ConversationStatus
 import com.rst.multiagent.shared.RecommendationOption
@@ -309,8 +311,7 @@ class ConversationControllerIntegrationTest(
             val stepMeta = tools.getValue("conversation_step").meta()
             assertEquals(McpAppSupport.RESOURCE_URI, (stepMeta["ui"] as Map<*, *>)["resourceUri"])
             assertEquals(McpAppSupport.RESOURCE_URI, stepMeta["openai/outputTemplate"])
-            // Clicks go as messages of the patient through the model of the host, not to a tool of their own
-            assertEquals(setOf("conversation_step", "get_conversation_state", "cancel_conversation"), tools.keys)
+            assertEquals(listOf("app"), (tools.getValue("conversation_action").meta()["ui"] as Map<*, *>)["visibility"])
         }
     }
 
@@ -321,7 +322,13 @@ class ConversationControllerIntegrationTest(
             val conversationId = (result.structuredContent() as Map<*, *>)["conversationId"] as String
 
             assertTrue(result.content().single() is McpSchema.TextContent)
+            assertEquals(null, result.meta()?.get(McpAppSupport.A2UI_META_KEY))
             assertEquals(false, TestConfig.callsOf(conversationId).single().ui)
+            // Without the view the model gets the full reply with the options
+            assertEquals(
+                "Delegated to dentist-agent-service for message: Zahnarzt morgen in Berlin:\n1. Demo Option",
+                (result.structuredContent() as Map<*, *>)["assistantMessage"],
+            )
         }
         mcpClient(apps = true).use { client ->
             val result = step(client, "Zahnarzt morgen in Berlin")
@@ -329,6 +336,63 @@ class ConversationControllerIntegrationTest(
 
             assertEquals(true, TestConfig.callsOf(conversationId).single().ui)
             assertEquals("appointment-task-1", surfaceId(result))
+            // With the view the model gets only the first line and a note on the view, in text and structured content
+            val shortened = "Delegated to dentist-agent-service for message: Zahnarzt morgen in Berlin. ${McpAppSupport.VIEW_NOTE}"
+            assertEquals(shortened, (result.structuredContent() as Map<*, *>)["assistantMessage"])
+            val text: Map<String, Any?> = objectMapper.readValue((result.content().first() as McpSchema.TextContent).text())
+            assertEquals(shortened, text["assistantMessage"])
+            // The history keeps the full reply
+            val state = client.callTool(
+                McpSchema.CallToolRequest.builder("get_conversation_state").arguments(mapOf("conversationId" to conversationId)).build(),
+            )
+            val snapshot: Map<String, Any?> = objectMapper.readValue((state.content().first() as McpSchema.TextContent).text())
+            assertTrue(((snapshot["messages"] as List<*>).last() as Map<*, *>)["text"].toString().endsWith("1. Demo Option"))
+        }
+    }
+
+    @Test
+    fun `passes a click to the assigned agent without routing`() {
+        mcpClient(apps = true).use { client ->
+            val conversationId = (step(client, "Zahnarzt morgen in Berlin").structuredContent() as Map<*, *>)["conversationId"] as String
+
+            val result = client.callTool(
+                McpSchema.CallToolRequest.builder("conversation_action")
+                    .arguments(
+                        mapOf(
+                            "conversationId" to conversationId,
+                            "action" to "select_option",
+                            "context" to mapOf("number" to 2),
+                            "surfaceId" to "appointment-task-1",
+                        ),
+                    )
+                    .build(),
+            )
+
+            assertEquals(false, result.isError())
+            assertEquals(
+                TestConfig.AgentCall("dentist-agent-service", "action:select_option:{number=2}@appointment-task-1", "task-1", true),
+                TestConfig.callsOf(conversationId).last(),
+            )
+            assertEquals("appointment-task-1", surfaceId(result))
+            // The history shows the input the click stands for
+            val state = client.callTool(
+                McpSchema.CallToolRequest.builder("get_conversation_state").arguments(mapOf("conversationId" to conversationId)).build(),
+            )
+            val snapshot: Map<String, Any?> = objectMapper.readValue((state.content().first() as McpSchema.TextContent).text())
+            val messages = snapshot["messages"] as List<*>
+            assertEquals("2", (messages[messages.size - 2] as Map<*, *>)["text"])
+        }
+    }
+
+    @Test
+    fun `rejects a click before an agent is assigned`() {
+        mcpClient(apps = true).use { client ->
+            val result = client.callTool(
+                McpSchema.CallToolRequest.builder("conversation_action")
+                    .arguments(mapOf("conversationId" to newConversation(), "action" to "confirm_booking"))
+                    .build(),
+            )
+            assertEquals(true, result.isError())
         }
     }
 
@@ -350,13 +414,14 @@ class ConversationControllerIntegrationTest(
     private fun step(client: io.modelcontextprotocol.client.McpSyncClient, text: String): McpSchema.CallToolResult =
         client.callTool(McpSchema.CallToolRequest.builder("conversation_step").arguments(mapOf("userMessage" to text)).build())
 
-    /** Id of the A2UI surface in a tool result; the surface is meant for the user only. */
+    /**
+     * Id of the A2UI surface in a tool result; the surface comes only in `_meta`, the content
+     * the model reads holds only the reply.
+     */
     private fun surfaceId(result: McpSchema.CallToolResult): String {
-        val embedded = result.content().filterIsInstance<McpSchema.EmbeddedResource>().single()
-        assertEquals(listOf(McpSchema.Role.USER), embedded.annotations()?.audience())
-        val resource = embedded.resource() as McpSchema.TextResourceContents
-        assertEquals("application/a2ui+json", resource.mimeType())
-        val messages: List<Map<String, Any?>> = objectMapper.readValue(resource.text())
+        assertTrue(result.content().single() is McpSchema.TextContent)
+        val meta = result.meta()?.get(McpAppSupport.A2UI_META_KEY) as Map<*, *>
+        val messages: List<Map<String, Any?>> = objectMapper.convertValue(meta["messages"]!!)
         return (messages.single()["createSurface"] as Map<*, *>)["surfaceId"] as String
     }
 
@@ -421,6 +486,14 @@ class ConversationControllerIntegrationTest(
             override fun send(agentName: String, conversationId: String, message: String, taskId: String?, ui: Boolean): AgentTaskReply =
                 reply(agentName, conversationId, message, taskId, ui)
 
+            override fun sendAction(
+                agentName: String,
+                conversationId: String,
+                action: A2ui.Action,
+                surfaceId: String,
+                taskId: String?,
+            ): AgentTaskReply = reply(agentName, conversationId, "action:${action.name}:${action.context}@$surfaceId", taskId, ui = true)
+
             private fun reply(agentName: String, conversationId: String, message: String, taskId: String?, ui: Boolean): AgentTaskReply {
                 val calls = callsOf(conversationId)
                 calls += AgentCall(agentName, message, taskId, ui)
@@ -428,7 +501,7 @@ class ConversationControllerIntegrationTest(
                 val waitingTaskId = if (booked) null else taskId ?: "task-${calls.size}"
                 return AgentTaskReply(
                     reply = AgentReply(
-                        assistantMessage = "Delegated to $agentName for message: $message",
+                        assistantMessage = "Delegated to $agentName for message: $message:\n1. Demo Option",
                         workflowState = WorkflowState(
                             route = agentName,
                             phase = if (booked) WorkflowPhase.BOOKED else WorkflowPhase.SEARCH_RESULTS_READY,

@@ -1,6 +1,7 @@
 package com.rst.multiagent.orchestrator
 
 import com.rst.multiagent.shared.A2aProtocol
+import com.rst.multiagent.shared.A2ui
 import com.rst.multiagent.shared.A2aRestClient
 import com.rst.multiagent.shared.AgentReply
 import jakarta.annotation.PreDestroy
@@ -30,6 +31,8 @@ interface A2aAgentClient {
      */
     fun send(agentName: String, conversationId: String, message: String, taskId: String?, ui: Boolean = false): AgentTaskReply
 
+    /** Sends a click on the A2UI surface [surfaceId] of the agent. */
+    fun sendAction(agentName: String, conversationId: String, action: A2ui.Action, surfaceId: String, taskId: String?): AgentTaskReply
 }
 
 @Component
@@ -48,6 +51,14 @@ class HttpA2aAgentClient(
         val client = client(agentName)
         return taskReply(client.send(message, conversationId, taskId, ui = ui && A2aRestClient.supportsA2ui(client.agentCard)))
     }
+
+    override fun sendAction(
+        agentName: String,
+        conversationId: String,
+        action: A2ui.Action,
+        surfaceId: String,
+        taskId: String?,
+    ): AgentTaskReply = taskReply(client(agentName).sendAction(action, surfaceId, conversationId, taskId))
 
     private fun client(agentName: String): A2aRestClient =
         clients[agentName]

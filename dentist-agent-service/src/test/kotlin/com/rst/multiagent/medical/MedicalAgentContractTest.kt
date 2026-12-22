@@ -82,22 +82,13 @@ class DentistAgentContractTest(
 
             val search = client.send("Morgen in Berlin", "contract-dentist-steps", missing.id(), ui = true)
             assertEquals(
-                listOf(
-                    "select_option" to mapOf("number" to 1, "message" to "Ich wähle Option 1."),
-                    "select_option" to mapOf("number" to 2, "message" to "Ich wähle Option 2."),
-                ),
+                listOf("select_option" to mapOf("number" to 1), "select_option" to mapOf("number" to 2)),
                 buttons(search),
             )
             assertEquals(2, components(search).count { it["component"] == "Card" })
 
             val selection = client.send("2", "contract-dentist-steps", search.id(), ui = true)
-            assertEquals(
-                listOf(
-                    "confirm_booking" to mapOf("message" to "Ja, bitte buchen."),
-                    "decline_booking" to mapOf("message" to "Bitte nicht buchen, ich möchte eine andere Option."),
-                ),
-                buttons(selection),
-            )
+            assertEquals(listOf("confirm_booking" to emptyMap<String, Any>(), "decline_booking" to emptyMap()), buttons(selection))
             assertTrue(texts(selection).any { "Süd" in it })
 
             val booking = client.send("ja", "contract-dentist-steps", search.id(), ui = true)
@@ -118,7 +109,7 @@ class DentistAgentContractTest(
             val typed = client.send("Morgen Zahnarzt in Berlin", "contract-dentist-typed")
             val typedMisplaced = client.send("ja", "contract-dentist-typed", typed.id())
             assertEquals(A2aProtocol.readReply(typedMisplaced), A2aProtocol.readReply(misplaced))
-            assertEquals(1, buttons(misplaced).count { it.first == "select_option" && it.second["number"] == 1 })
+            assertEquals(1, buttons(misplaced).count { it.first == "select_option" && it.second == mapOf("number" to 1) })
 
             val selection = client.sendAction(A2ui.Action("select_option", mapOf("number" to 2)), surface, "contract-dentist-click", search.id())
             assertEquals("DEN-B-1", A2aProtocol.readReply(selection).workflowState.context["selectedOptionId"])

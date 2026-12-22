@@ -151,24 +151,49 @@ Der Orchestrator entdeckt die Fachagenten über `app.orchestrator.agent-base-url
 
 ## Demo vorführen
 
-Die Vorführung zeigt in einem MCP-Host, wie der Orchestrator per A2A an die Fachagenten weitergibt und deren A2UI-Oberfläche als Terminansicht erscheint.
+Die Vorführung zeigt in Claude Desktop, wie der Orchestrator per A2A an die Fachagenten weitergibt und deren A2UI-Oberfläche als Terminansicht erscheint. Klicks ändern die Ansicht an Ort und Stelle, das Modell erfährt den neuen Stand über den Modellkontext.
 
-1. Stack starten: `bash scripts/demo-stack.sh start`.
-2. MCPJam starten: `npx @mcpjam/inspector@3.33.0`. Es öffnet sich im Browser.
-3. Unter „Connect“ den Server `http://localhost:8080/mcp` hinzufügen und verbinden. Unter den Tools stehen `conversation_step`, `get_conversation_state` und `cancel_conversation`.
-4. Im „Playground“ schreiben: „Ich brauche morgen einen Zahnarzttermin in Berlin.“
-   Das Modell ruft `conversation_step` auf, der Orchestrator wählt per LLM den Zahnarzt-Agenten und spricht ihn per A2A an. Unter dem Aufruf erscheint die Terminansicht mit vier Optionen. Der Chat braucht keinen eigenen API-Key, MCPJam stellt ein Modell bereit.
-5. Bei einer Option „Wählen“ klicken.
-   In der Ansicht steht „Gesendet: Ich wähle Option 2.“, im Chat erscheint dieselbe Nachricht des Patienten. Das Modell ruft `conversation_step` auf, eine neue Ansicht zeigt die gewählte Option mit „Buchen“ und „Andere Option“. Jeder Klick kostet eine Modellrunde, etwa 10 bis 15 Sekunden.
-6. „Buchen“ klicken. Die nächste Ansicht zeigt die Buchungsreferenz, das Modell bestätigt die Buchung.
-7. Schreiben: „Danke. Ich brauche außerdem einen Augenarzttermin in Berlin, auch morgen.“
-   Der Orchestrator wechselt zum Augenarzt-Agenten. Das Modell kennt die Zahnarztbuchung, weil jeder Klick als Nachricht in seinem Verlauf steht.
-8. Zum Schluss `bash scripts/demo-stack.sh stop`.
+Einmalig Claude Desktop einrichten: In `~/Library/Application Support/Claude/claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`) den Server eintragen und Claude Desktop neu starten. `mcp-remote` setzt den lokalen HTTP-Endpunkt auf den Prozess um, den Claude Desktop startet; ein Tunnel ist nicht nötig.
+
+```json
+{
+  "mcpServers": {
+    "medical-portal": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote@0.19.0", "http://localhost:8080/mcp"]
+    }
+  }
+}
+```
+
+Findet Claude Desktop `npx` nicht, den vollen Pfad eintragen, etwa `/opt/homebrew/bin/npx`. Unter Einstellungen → Entwickler sollte der Server als „running“ erscheinen.
+
+1. Stack starten: `bash scripts/demo-stack.sh start`. Erst danach Claude Desktop starten oder den Server dort neu verbinden.
+2. In einem neuen Chat schreiben: „Ich brauche morgen einen Zahnarzttermin in Berlin.“
+   Claude ruft `conversation_step` auf, der Orchestrator wählt per LLM den Zahnarzt-Agenten und spricht ihn per A2A an. Unter der Antwort erscheint nach einigen Sekunden die Terminansicht mit vier Optionen.
+3. Bei einer Option „Wählen“ klicken.
+   Die App schickt den Klick per `conversation_action` am Modell vorbei an den Zahnarzt-Agenten. Dieselbe Ansicht zeigt ohne Modellrunde die gewählte Option mit „Buchen“ und „Andere Option“.
+4. „Buchen“ klicken. Dieselbe Ansicht zeigt die Buchungsreferenz.
+5. Schreiben: „Danke. Ich brauche außerdem einen Augenarzttermin in Berlin, auch morgen.“
+   Claude kennt die Zahnarztbuchung aus dem Modellkontext, den die App nach jedem Klick meldet. Der Orchestrator wechselt zum Augenarzt-Agenten, eine neue Ansicht zeigt dessen Optionen.
+6. Zum Schluss `bash scripts/demo-stack.sh stop`.
 
 Hinweise:
-- MCPJam spielt jede Nachricht zugleich in den Ansichten „Claude“, „ChatGPT“ und „Cursor“ ab, jede mit eigener Unterhaltung.
-- Ältere Ansichten im Chat bleiben sichtbar, nehmen nach ihrem Klick aber keinen weiteren an.
-- „Morgen“ rechnet der Fachagent nach dem Systemdatum um, die Mocks liefern Termine an diesem Tag. Das Modell des Hosts kennt das Datum oft nicht und weist darauf hin, dass es es nicht prüfen kann.
+- Claude schreibt seine Antwort, bevor der Patient klickt. Ihr Text gibt den Stand vor den Klicks wieder; die Ansicht zeigt den aktuellen.
+- Die Antwortvorschläge, die Claude unter seine Antwort setzt, kommen von Claude, nicht vom Portal.
+- „Morgen“ rechnet der Fachagent nach dem Systemdatum um, die Mocks liefern Termine an diesem Tag.
+
+### Mit MCPJam prüfen
+
+MCPJam eignet sich zum Prüfen von Tools, Ansicht und Nachrichten zwischen App und Host (Ansicht „Raw“ und die Logs).
+
+1. Stack starten, dann `npx @mcpjam/inspector@3.33.0`. Es öffnet sich im Browser.
+2. Unter „Connect“ den Server `http://localhost:8080/mcp` verbinden. Unter den Tools steht `conversation_action` mit `visibility: ["app"]`.
+3. Im „Playground“ den Ablauf ab Schritt 2 durchspielen. Der Chat braucht keinen eigenen API-Key, MCPJam stellt ein Modell bereit.
+
+Grenzen von MCPJam 3.33.0:
+- Es bestätigt den Modellkontext der App, gibt ihn aber nicht ans Modell weiter. Nach Klicks kennt das Modell den neuen Stand nicht und fragt beim nächsten Schritt womöglich erneut nach einer Auswahl.
+- Es spielt jede Nachricht zugleich in den Ansichten „Claude“, „ChatGPT“ und „Cursor“ ab, jede mit eigener Unterhaltung.
 
 ### In ChatGPT prüfen
 
@@ -176,9 +201,9 @@ Noch nicht geprüft. ChatGPT erreicht nur öffentliche HTTPS-Adressen, der lokal
 
 1. Stack starten und `http://localhost:8080` über einen HTTPS-Tunnel freigeben.
 2. In ChatGPT den Developer Mode einschalten (Plus, Pro, Business, Enterprise oder Education) und eine App mit der Adresse `https://<tunnel-host>/mcp` anlegen.
-3. Den Ablauf ab Schritt 4 durchspielen.
+3. Den Ablauf ab Schritt 2 durchspielen.
 
-Offen ist dabei, ob ChatGPT die Nachrichten der App (`ui/message`) annimmt. Tut es das nicht, zeigt die Ansicht nach einem Klick den Text zum Abtippen.
+Offen ist dabei, ob ChatGPT `_meta` des Tool-Ergebnisses an die App und den Modellkontext ans Modell gibt.
 
 ## Smoke-Test
 
@@ -238,7 +263,9 @@ Verfügbare Portal-Tools:
 
 ### Terminansicht als MCP App
 
-`conversation_step` verweist in `_meta` auf die MCP App `ui://medical-portal/appointment` (für ChatGPT zusätzlich als `openai/outputTemplate`). Hat der Client bei `initialize` MCP Apps angekündigt, enthält das Ergebnis die A2UI-Oberfläche des Fachagenten als eingebettete Ressource (`application/a2ui+json`). Die App zeigt sie an. Ein Klick schickt dem Host eine Nachricht im Namen des Patienten, etwa „Ich wähle Option 2.“; den Text legt der Fachagent an der Schaltfläche fest. Das Modell des Hosts führt den Dialog damit über `conversation_step` fort. Die Ressource ist mit `audience: ["user"]` als nur für den Nutzer bestimmt gekennzeichnet.
+`conversation_step` verweist in `_meta` auf die MCP App `ui://medical-portal/appointment` (für ChatGPT zusätzlich als `openai/outputTemplate`). Hat der Client bei `initialize` MCP Apps angekündigt, enthält das Ergebnis die A2UI-Oberfläche des Fachagenten in `_meta["org.a2ui/ui"].messages`, wie es die A2UI-Erweiterung für MCP vorsieht. Hosts geben `_meta` an die App, nicht an das Modell. Eine eingebettete Ressource im `content` gäbe Claude Desktop dem Modell statt der App, auch mit `audience: ["user"]`.
+
+Das Modell bekommt dann nur die erste Zeile der Antwort und einen Verweis auf die Ansicht, damit es die Optionen nicht noch einmal als Liste schreibt; der Verlauf in `get_conversation_state` behält die volle Antwort. Ein Klick ruft das Tool `conversation_action` auf, das nur die App sieht (`visibility: ["app"]`). Es leitet den Klick ohne erneutes Routing per A2A an den zugewiesenen Fachagenten, die App zeigt dessen Antwort in derselben Ansicht. Danach meldet sie den Antworttext per `ui/update-model-context` an den Host.
 
 Prüfen mit MCPJam:
 
