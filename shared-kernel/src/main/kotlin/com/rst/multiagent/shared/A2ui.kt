@@ -83,16 +83,6 @@ object AppointmentActions {
     const val CONFIRM_BOOKING = "confirm_booking"
     const val DECLINE_BOOKING = "decline_booking"
 
-    /**
-     * Field in the context of each action with the message a click sends as the patient
-     * through the host: the model of the host then continues the dialog with it.
-     */
-    const val MESSAGE = "message"
-
-    fun selectOptionMessage(number: Int) = "Ich wähle Option $number."
-    const val CONFIRM_BOOKING_MESSAGE = "Ja, bitte buchen."
-    const val DECLINE_BOOKING_MESSAGE = "Bitte nicht buchen, ich möchte eine andere Option."
-
     fun text(action: A2ui.Action): String = when (action.name) {
         SELECT_OPTION -> when (val number = action.context["number"]) {
             is Number -> number.toInt().toString()

@@ -5,64 +5,94 @@ import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 // Registers the version-agnostic <a2ui-surface> element
 import "@a2ui/lit";
 
-/** Media type of A2UI messages in a tool result. */
-const A2UI_MIME_TYPE = "application/a2ui+json";
+/** Key of the A2UI messages in `_meta` of a tool result, as the A2UI extension for MCP names it. */
+const A2UI_META_KEY = "org.a2ui/ui";
 
-/** Field in the context of an action with the message a click sends as the patient. */
-const MESSAGE_FIELD = "message";
+/** Tool of the portal that takes a click of the patient; only the app may call it. */
+const ACTION_TOOL = "conversation_action";
 
-type Content = { type: string; resource?: { mimeType?: string; text?: string } };
-type ToolResult = { content?: Content[]; structuredContent?: Record<string, unknown>; isError?: boolean };
+type ToolResult = {
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+  _meta?: Record<string, unknown>;
+};
 type A2uiMessage = { createSurface?: { surfaceId: string }; [key: string]: unknown };
 
 const surfaceElement = document.getElementById("surface")!;
 const statusElement = document.getElementById("status")!;
+let conversationId: string | undefined;
+
 const app = new App({ name: "medical-portal-appointment", version: "0.1.0" });
 
-/**
- * A click sends the message the agent put on the button as the patient through the host:
- * the model of the host then continues the dialog with `conversation_step` and knows
- * every step. A view takes one click; the reply comes as a new view.
- */
 const processor = new MessageProcessor([basicCatalog], async (action) => {
-  const text = (action.context as Record<string, unknown> | undefined)?.[MESSAGE_FIELD];
-  if (typeof text !== "string") {
+  if (!conversationId) {
     return;
   }
+  // One click at a time: the surface waits for the reply of the agent
   surfaceElement.inert = true;
-  statusElement.textContent = `Gesendet: ${text}`;
+  statusElement.textContent = "…";
   try {
-    const result = app.getHostCapabilities()?.message
-      ? await app.sendMessage({ role: "user", content: [{ type: "text", text }] })
-      : { isError: true };
-    if (!result.isError) {
+    const result = (await app.callServerTool({
+      name: ACTION_TOOL,
+      arguments: { conversationId, action: action.name, context: action.context ?? {}, surfaceId: action.surfaceId },
+    })) as ToolResult & { content?: { type: string; text?: string }[] };
+    // A failed click comes as tool error, not as exception: show it, the surface stays as it is
+    if (result.isError) {
+      const text = result.content?.find((block) => block.type === "text")?.text;
+      statusElement.textContent = `Der Klick ist nicht angekommen: ${text ?? "unbekannter Fehler"}. Bitte noch einmal versuchen.`;
       return;
     }
+    applyToolResult(result);
+    statusElement.textContent = "";
+    void tellModel(result);
   } catch (error) {
-    console.warn("Message not sent", error);
+    statusElement.textContent = `Fehler: ${String(error)}`;
+  } finally {
+    surfaceElement.inert = false;
   }
-  // Without messages of the app the patient types the answer
-  statusElement.textContent = `Bitte im Chat schreiben: „${text}“`;
-  surfaceElement.inert = false;
 });
+
+/**
+ * Tells the model of the host what the agent answered to a click: the click went to the
+ * portal past the model, which would otherwise still see the state before it. The host adds
+ * the text to the next turn of the model; a newer text replaces the older one.
+ */
+async function tellModel(result: ToolResult) {
+  const reply = result.structuredContent?.["assistantMessage"];
+  if (typeof reply !== "string" || !app.getHostCapabilities()?.updateModelContext) {
+    return;
+  }
+  try {
+    await app.updateModelContext({
+      content: [{ type: "text", text: `Stand der Terminbuchung nach einem Klick des Patienten in der Ansicht: ${reply}` }],
+    });
+  } catch (error) {
+    // The surface stays usable; only the model misses the latest state
+    console.warn("Model context not updated", error);
+  }
+}
+
+/** The A2UI messages of a tool result, in `_meta`, which hosts pass to the app but not to the model. */
+function a2uiMessages(result: ToolResult): A2uiMessage[] {
+  const meta = result._meta?.[A2UI_META_KEY] as { messages?: unknown } | undefined;
+  return Array.isArray(meta?.messages) ? (meta.messages as A2uiMessage[]) : [];
+}
 
 /** Shows the A2UI surface of a tool result; each new surface replaces the shown one. */
 function applyToolResult(result: ToolResult) {
-  for (const block of result.content ?? []) {
-    if (block.type !== "resource" || block.resource?.mimeType !== A2UI_MIME_TYPE || !block.resource.text) {
-      continue;
+  const id = result.structuredContent?.["conversationId"];
+  if (typeof id === "string") {
+    conversationId = id;
+  }
+  for (const message of a2uiMessages(result)) {
+    const surfaceId = message.createSurface?.surfaceId;
+    // A surface may be sent again, for example after a click: start it afresh
+    if (surfaceId && processor.model.getSurface(surfaceId)) {
+      processor.processMessages([{ version: "1.0", deleteSurface: { surfaceId } }] as never);
     }
-    const messages = JSON.parse(block.resource.text) as A2uiMessage[];
-    for (const message of messages) {
-      const surfaceId = message.createSurface?.surfaceId;
-      // A surface may be sent again, for example after a click: start it afresh
-      if (surfaceId && processor.model.getSurface(surfaceId)) {
-        processor.processMessages([{ version: "1.0", deleteSurface: { surfaceId } }] as never);
-      }
-      processor.processMessages([message] as never);
-      if (surfaceId) {
-        show(surfaceId);
-      }
+    processor.processMessages([message] as never);
+    if (surfaceId) {
+      show(surfaceId);
     }
   }
 }
@@ -71,9 +101,6 @@ function show(surfaceId: string) {
   const element = document.createElement("a2ui-surface") as HTMLElement & { surface: unknown };
   element.surface = processor.model.getSurface(surfaceId);
   surfaceElement.replaceChildren(element);
-  // A host that reuses the view for the reply makes it clickable again
-  surfaceElement.inert = false;
-  statusElement.textContent = "";
 }
 
 app.ontoolresult = (params) => applyToolResult(params as ToolResult);

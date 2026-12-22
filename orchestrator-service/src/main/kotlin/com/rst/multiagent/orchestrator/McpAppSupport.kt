@@ -1,6 +1,6 @@
 package com.rst.multiagent.orchestrator
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.rst.multiagent.shared.ConversationStepResult
 import io.modelcontextprotocol.server.McpServerFeatures
 import io.modelcontextprotocol.server.McpSyncServerExchange
 import io.modelcontextprotocol.spec.McpSchema
@@ -18,13 +18,13 @@ object McpAppSupport {
     const val RESOURCE_URI = "ui://medical-portal/appointment"
     const val RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
     const val EXTENSION_ID = "io.modelcontextprotocol/ui"
-    const val A2UI_MIME_TYPE = "application/a2ui+json"
-
-    private val objectMapper = jacksonObjectMapper()
 
     /** `_meta` of a tool whose result the app shows; ChatGPT still reads its older alias. */
-    fun toolMeta(): Map<String, Any> = mapOf(
-        "ui" to mapOf("resourceUri" to RESOURCE_URI),
+    fun toolMeta(visibility: List<String>? = null): Map<String, Any> = mapOf(
+        "ui" to buildMap {
+            put("resourceUri", RESOURCE_URI)
+            visibility?.let { put("visibility", it) }
+        },
         "ui/resourceUri" to RESOURCE_URI,
         "openai/outputTemplate" to RESOURCE_URI,
     )
@@ -36,16 +36,29 @@ object McpAppSupport {
         return RESOURCE_MIME_TYPE in mimeTypes
     }
 
+    /** Key of the A2UI messages in `_meta` of a tool result, as the A2UI extension for MCP names it. */
+    const val A2UI_META_KEY = "org.a2ui/ui"
+
+    /** Added to the shortened reply when the view shows the details. */
+    const val VIEW_NOTE = "Die Terminansicht zeigt dem Patienten die Einzelheiten und nimmt seine Auswahl per Klick entgegen."
+
     /**
-     * A2UI messages as embedded resource of a tool result, as the app expects them. The
-     * audience tells hosts to keep the raw JSON out of the model context, as the A2UI guide
-     * for MCP recommends.
+     * The reply for the model of a host that shows the view: only its first line, which the
+     * view also shows as heading, and a note on the view. A model that reads the options
+     * writes them down again, whatever a hint says; the history keeps the full reply.
      */
-    fun a2uiContent(messages: List<Map<String, Any?>>): McpSchema.EmbeddedResource =
-        McpSchema.EmbeddedResource(
-            McpSchema.Annotations(listOf(McpSchema.Role.USER), null),
-            McpSchema.TextResourceContents("a2ui://medical-portal/surface", A2UI_MIME_TYPE, objectMapper.writeValueAsString(messages), null),
-        )
+    fun shortenedForView(result: ConversationStepResult): ConversationStepResult {
+        val heading = result.assistantMessage.lineSequence().first().trim().removeSuffix(":")
+        val sentence = if (heading.endsWith('.') || heading.endsWith('?') || heading.endsWith('!')) heading else "$heading."
+        return result.copy(assistantMessage = "$sentence $VIEW_NOTE")
+    }
+
+    /**
+     * A2UI messages in `_meta` of a tool result: hosts pass `_meta` to the app but not to the
+     * model. Claude Desktop gives an embedded resource to the model and only a placeholder to
+     * the app, whatever its audience says.
+     */
+    fun a2uiMeta(messages: List<Map<String, Any?>>): Map<String, Any> = mapOf(A2UI_META_KEY to mapOf("messages" to messages))
 }
 
 @Configuration(proxyBeanMethods = false)

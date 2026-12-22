@@ -20,16 +20,17 @@ Dieses Dokument beschreibt das neue Zielbild zusätzlich zu den bestehenden Arch
 flowchart LR
     Patient["Patient"]
 
-    subgraph Host["MCP-Host: ChatGPT / MCPJam"]
+    subgraph Host["MCP-Host: Claude Desktop / MCPJam / ChatGPT"]
         HostLLM["Sprachmodell des Hosts"]
         App["MCP App ui://medical-portal/appointment<br/>A2UI-Renderer im iframe"]
     end
 
     Patient -->|Chat| HostLLM
     Patient -->|Klick| App
-    App -->|"ui/message: Ich wähle Option 2."| HostLLM
+    App -.->|"ui/update-model-context"| HostLLM
     HostLLM <-->|"MCP conversation_step"| Portal
-    Portal -->|"Tool-Ergebnis mit a2ui:// Ressource"| App
+    Portal -->|"A2UI in _meta org.a2ui/ui"| App
+    App <-->|"MCP conversation_action<br/>nur für die App"| Portal
     Patient -.->|REST / SSE| Portal
 
     Portal["orchestrator-service<br/>Medical services portal<br/>Spring AI + OpenAI<br/>REST / SSE / MCP<br/>A2A client"]
@@ -61,10 +62,10 @@ Die editierbare Mermaid-Quelle liegt zusätzlich in [medical-portal-architecture
 
 Die Fachagenten beschreiben jeden Schritt des Dialogs zusätzlich als A2UI-1.0-Oberfläche im Basis-Katalog: Optionen mit „Wählen“, die vorgemerkte Option mit „Buchen“ und „Andere Option“, die Buchung mit Referenz. Sie senden die Oberfläche nur, wenn der Aufrufer in seiner A2A-Nachricht ankündigt, dass er A2UI darstellen kann.
 
-- Der Orchestrator kündigt A2UI nur an, wenn der MCP-Client MCP Apps unterstützt. Er legt die Oberfläche als eingebettete Ressource `a2ui://medical-portal/surface` (`application/a2ui+json`, `audience: ["user"]`) ins Ergebnis von `conversation_step`.
+- Der Orchestrator kündigt A2UI nur an, wenn der MCP-Client MCP Apps unterstützt. Er legt die Oberfläche in `_meta["org.a2ui/ui"].messages` des Ergebnisses von `conversation_step`. Hosts geben `_meta` an die App und nicht ans Modell; das Modell bekommt nur die erste Zeile der Agentenantwort und einen Verweis auf die Ansicht.
 - Die MCP App `ui://medical-portal/appointment` stellt die Oberfläche im Host dar. Sie kennt weder Fachgebiete noch Dialog.
-- Ein Klick schickt dem Host per `ui/message` eine Nachricht im Namen des Patienten. Den Text legt der Fachagent im Feld `message` der Aktion fest. Das Modell des Hosts führt den Dialog damit über `conversation_step` fort und kennt so jeden Schritt.
-- Zwischen Orchestrator und Agent können Klicks auch als A2UI-Aktion über A2A gehen. Der Agent behandelt sie wie die entsprechende Texteingabe.
+- Ein Klick geht per Tool `conversation_action`, das nur die App sieht, an den Orchestrator. Er leitet ihn ohne erneutes Routing als A2UI-Aktion über A2A an den zugewiesenen Agenten. Der Agent behandelt sie wie die entsprechende Texteingabe, die App zeigt die Antwort in derselben Ansicht.
+- Danach meldet die App den Antworttext des Agenten per `ui/update-model-context`. Hosts, die das ans Modell weitergeben, halten so das Modell auf dem Stand, ohne eine Modellrunde je Klick.
 
 Bewertung und Messungen: [a2ui-evaluation.md](a2ui-evaluation.md).
 

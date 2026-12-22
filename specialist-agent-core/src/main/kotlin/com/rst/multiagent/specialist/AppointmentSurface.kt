@@ -56,14 +56,13 @@ object AppointmentSurface {
         fun text(id: String, text: String, caption: Boolean = false): String =
             add(id, "Text", "text" to text, "variant" to if (caption) "caption" else "body")
 
-        /** A button whose click sends [message] as the patient; [context] tells the agent the click over A2A. */
-        fun button(id: String, label: String, action: String, message: String, context: Map<String, Any> = emptyMap(), primary: Boolean = false): String =
+        fun button(id: String, label: String, action: String, context: Map<String, Any> = emptyMap(), primary: Boolean = false): String =
             add(
                 id,
                 "Button",
                 "child" to text("${id}_label", label),
                 "variant" to if (primary) "primary" else "default",
-                "action" to mapOf("event" to mapOf("name" to action, "context" to context + (AppointmentActions.MESSAGE to message))),
+                "action" to mapOf("event" to mapOf("name" to action, "context" to context)),
             )
 
         fun option(index: Int, option: RecommendationOption): String {
@@ -77,13 +76,7 @@ object AppointmentSurface {
             val row = add(
                 "${id}_row",
                 "Row",
-                "children" to listOf(info, button(
-                        "${id}_select",
-                        "Wählen",
-                        AppointmentActions.SELECT_OPTION,
-                        AppointmentActions.selectOptionMessage(index + 1),
-                        mapOf("number" to index + 1),
-                    )),
+                "children" to listOf(info, button("${id}_select", "Wählen", AppointmentActions.SELECT_OPTION, mapOf("number" to index + 1))),
                 "align" to "center",
             )
             return add(id, "Card", "child" to row)
@@ -96,8 +89,8 @@ object AppointmentSurface {
                 "decision",
                 "Row",
                 "children" to listOf(
-                    button("book", "Buchen", AppointmentActions.CONFIRM_BOOKING, AppointmentActions.CONFIRM_BOOKING_MESSAGE, primary = true),
-                    button("decline", "Andere Option", AppointmentActions.DECLINE_BOOKING, AppointmentActions.DECLINE_BOOKING_MESSAGE),
+                    button("book", "Buchen", AppointmentActions.CONFIRM_BOOKING, primary = true),
+                    button("decline", "Andere Option", AppointmentActions.DECLINE_BOOKING),
                 ),
             )
             if (selected == null) return listOf(decision)
