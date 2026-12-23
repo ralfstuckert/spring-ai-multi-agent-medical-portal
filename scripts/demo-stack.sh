@@ -229,7 +229,7 @@ cmd_start() {
   await_ready
   trap - INT TERM
   log "Der Stack ist bereit."
-  log "MCP:  http://localhost:8080/mcp (zum Beispiel in MCPJam oder ChatGPT)"
+  log "MCP:  http://localhost:8080/mcp (zum Beispiel in Claude Desktop oder MCPJam)"
   log "REST: http://localhost:8080/api/conversations"
   log "Logs: $STATE_DIR"
   log "Stoppen: bash scripts/demo-stack.sh stop"
@@ -237,7 +237,7 @@ cmd_start() {
 
 cmd_status() {
   local line name module state postgres
-  postgres="$(docker inspect -f '{{.State.Health.Status}}' multiagent-postgres 2>/dev/null || true)"
+  postgres="$(docker inspect -f '{{if .State.Running}}{{.State.Health.Status}}{{end}}' multiagent-postgres 2>/dev/null || true)"
   printf '%-28s %-12s %s\n' "postgres" "${postgres:-gestoppt}" ""
   while IFS= read -r line; do
     name="$(field "$line" 1)"
