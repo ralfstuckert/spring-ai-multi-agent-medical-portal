@@ -40,6 +40,8 @@ data class DialogState(
     val reply: AgentReply? = null,
     /** Whether the sender of the latest message renders A2UI surfaces. */
     val surface: Boolean = false,
+    /** Heading of the surface, if not the reply leads it. */
+    val heading: String? = null,
 )
 
 /**
@@ -120,7 +122,13 @@ class SpecialistAgentService(
     /** The A2UI surface of the reply, one per task, if the sender renders surfaces. */
     private fun surface(state: DialogState, runId: String): List<Map<String, Any?>> =
         if (state.surface) {
-            AppointmentSurface.messages("appointment-$runId", checkNotNull(state.reply), "${properties.doctorLabel}termin")
+            AppointmentSurface.messages(
+                "appointment-$runId",
+                checkNotNull(state.reply),
+                properties.doctorLabel,
+                properties.iconPath,
+                state.heading,
+            )
         } else {
             emptyList()
         }
@@ -179,7 +187,7 @@ class SpecialistAgentService(
     private fun hold(session: SpecialistSession, option: RecommendationOption): DialogState = reply(
         session.copy(selectedOption = option, phase = WorkflowPhase.AWAITING_CONFIRMATION),
         "Ich habe ${option.id} bei ${option.providerName} vorgemerkt: ${option.title} um ${option.start}. Soll ich den Termin buchen?",
-    )
+    ).copy(heading = "Passt dieser Termin?")
 
     /** In one line, as a view and the model of its host show only the first one. */
     private fun SpecialistSession.askForPractice(selection: Selection.Ambiguous): String {

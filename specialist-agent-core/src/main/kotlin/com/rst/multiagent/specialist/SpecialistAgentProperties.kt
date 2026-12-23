@@ -12,6 +12,8 @@ data class SpecialistAgentProperties(
     val databaseSchema: String,
     val providers: List<ProviderProperties>,
     val publicBaseUrl: String? = null,
+    /** Icon of the specialty in the appointment view, as SVG path on a grid of 24 by 24. */
+    val iconPath: String? = null,
 ) {
     init {
         require(databaseSchema.matches(Regex("[a-z_]+"))) {

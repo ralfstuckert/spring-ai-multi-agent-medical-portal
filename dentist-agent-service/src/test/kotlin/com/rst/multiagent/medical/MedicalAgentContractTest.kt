@@ -77,7 +77,8 @@ class DentistAgentContractTest(
     fun `describes each step of the dialog as surface`() {
         A2aRestClient(A2aRestClient.discover(baseUrl)).use { client ->
             val missing = client.send("Zahnarzt bitte", "contract-dentist-steps", ui = true)
-            assertEquals(listOf("Text"), components(missing).map { it["component"] }.distinct().filter { it != "Column" })
+            assertEquals(setOf("Text", "Icon", "Row", "Column"), components(missing).map { it["component"] }.toSet())
+            assertTrue(heading(missing).startsWith("Mir fehlen noch: Stadt, Datum."))
             assertEquals(emptyList<Any>(), buttons(missing))
 
             val search = client.send("Morgen in Berlin", "contract-dentist-steps", missing.id(), ui = true)
@@ -88,7 +89,7 @@ class DentistAgentContractTest(
             assertEquals(2, components(search).count { it["component"] == "Card" })
             assertEquals(listOf("11:00", "11:30", "13:00", "14:00", "15:00", "12:00"), buttonLabels(search))
             // A row of the basic catalog does not wrap, so five times take two rows
-            assertEquals(listOf(4, 1, 1), components(search).filter { it["component"] == "Row" }.map { (it["children"] as List<*>).size })
+            assertEquals(listOf(4, 1, 1), components(search).filter { it["component"] == "Row" && "_slots_" in it["id"] as String }.map { (it["children"] as List<*>).size })
             val spoken = components(search).first { it["component"] == "Button" }["accessibility"] as Map<*, *>
             assertTrue((spoken["label"] as String).matches(Regex("Praxis, \\d{2}\\.\\d{2}\\.\\d{4}, 11:00 Uhr")))
 
@@ -96,8 +97,14 @@ class DentistAgentContractTest(
             val selection = client.send("2", "contract-dentist-steps", search.id(), ui = true)
             assertEquals(listOf("DEN-A-1", "DEN-A-3", "DEN-A-4", "DEN-A-5").map { slot(it) } + decision, buttons(selection))
             assertEquals(listOf("11:00", "13:00", "14:00", "15:00", "Termin buchen", "Andere Praxis"), buttonLabels(selection))
+            assertEquals("### Passt dieser Termin?", heading(selection))
+            assertTrue(A2aProtocol.text(selection.status().message()!!.parts()).startsWith("Ich habe DEN-A-2 bei"))
             assertTrue("Andere Zeiten" in texts(selection))
             assertTrue(texts(selection).any { "Nord" in it })
+
+            // A question back says something new, so it leads the surface
+            val unavailable = client.send("ja, aber um 16:45", "contract-dentist-steps", search.id(), ui = true)
+            assertTrue(heading(unavailable).startsWith("### Um 16:45 Uhr ist kein Termin frei."))
 
             // The only time of its practice
             val single = client.send("12:00", "contract-dentist-steps", search.id(), ui = true)
@@ -108,6 +115,13 @@ class DentistAgentContractTest(
             assertEquals(TaskState.TASK_STATE_COMPLETED, booking.status().state())
             assertEquals(emptyList<Any>(), buttons(booking))
             assertTrue(texts(booking).any { "BOOK-DEN-B-1" in it })
+
+            // Every step names the specialty
+            listOf(missing, search, selection, unavailable, booking).forEach { task ->
+                val icon = components(task).single { it["id"] == "specialty" }
+                assertEquals(mapOf("label" to "Zahnarzt"), icon["accessibility"])
+                assertTrue(((icon["name"] as Map<*, *>)["svgPath"] as String).isNotBlank())
+            }
         }
     }
 
@@ -156,6 +170,9 @@ class DentistAgentContractTest(
 
     private fun texts(task: Task): List<String> =
         components(task).filter { it["component"] == "Text" }.map { it["text"] as String }
+
+    private fun heading(task: Task): String =
+        components(task).single { it["id"] == "message" }["text"] as String
 
     private fun slot(optionId: String): Pair<String, Map<*, *>> = "select_option" to mapOf("optionId" to optionId)
 

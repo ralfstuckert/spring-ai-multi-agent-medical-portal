@@ -14,5 +14,6 @@ app:
     agent-name: dentist-agent-service
     specialty: dentist
     doctor-label: Zahnarzt
+    icon-path: "M0 0h24v24H0z"
     database-schema: dentist
     providers: []

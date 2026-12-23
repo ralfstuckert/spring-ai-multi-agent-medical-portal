@@ -65,6 +65,9 @@ class OphthalmologistAgentContractTest(
             assertEquals(2, components.count { (it as Map<*, *>)["component"] == "Card" })
             assertEquals(3, components.count { (it as Map<*, *>)["component"] == "Button" })
 
+            val icon = components.map { it as Map<*, *> }.single { it["id"] == "specialty" }
+            assertEquals(mapOf("label" to "Augenarzt"), icon["accessibility"])
+
             // The second time replaces the first one
             listOf("OPH-A-1", "OPH-A-2").forEach { optionId ->
                 client.sendAction(A2ui.Action("select_option", mapOf("optionId" to optionId)), surfaceId, "contract-eye-click", search.id())

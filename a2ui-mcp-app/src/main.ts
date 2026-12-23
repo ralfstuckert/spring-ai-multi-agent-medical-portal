@@ -1,9 +1,10 @@
 import "./zod-jitless";
-import { App } from "@modelcontextprotocol/ext-apps";
+import { App, applyDocumentTheme } from "@modelcontextprotocol/ext-apps";
 import { MessageProcessor } from "@a2ui/web_core";
-import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { basicCatalog, setMarkdownRenderer } from "@a2ui/web_core/catalogs/basic/v1";
 // Registers the version-agnostic <a2ui-surface> element
 import "@a2ui/lit";
+import { renderMarkdown } from "./markdown";
 
 /** Key of the A2UI messages in `_meta` of a tool result, as the A2UI extension for MCP names it. */
 const A2UI_META_KEY = "org.a2ui/ui";
@@ -27,6 +28,8 @@ type A2uiMessage = { createSurface?: { surfaceId: string }; [key: string]: unkno
 const surfaceElement = document.getElementById("surface")!;
 const statusElement = document.getElementById("status")!;
 let conversationId: string | undefined;
+
+setMarkdownRenderer(async (text: string) => renderMarkdown(text));
 
 const app = new App({ name: "medical-portal-appointment", version: "0.1.0" });
 
@@ -136,4 +139,13 @@ app.ontoolresult = async (params) => {
   const result = params as ToolResult;
   applyToolResult((await currentState(result)) ?? result);
 };
+
+/** Light or dark like the host; one that names neither leaves it to the operating system. */
+function followTheme(theme: "light" | "dark" | undefined) {
+  if (theme) {
+    applyDocumentTheme(theme);
+  }
+}
+app.onhostcontextchanged = (context) => followTheme(context.theme);
 await app.connect();
+followTheme(app.getHostContext()?.theme);

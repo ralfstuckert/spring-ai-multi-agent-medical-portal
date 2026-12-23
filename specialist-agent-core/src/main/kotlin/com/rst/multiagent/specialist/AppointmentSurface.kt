@@ -14,23 +14,35 @@ import java.time.format.DateTimeFormatter
  */
 object AppointmentSurface {
 
-    /** [appointmentLabel] names the kind of appointment in the calendar entry, like `Zahnarzttermin`. */
-    fun messages(surfaceId: String, reply: AgentReply, appointmentLabel: String): List<Map<String, Any?>> {
+    /**
+     * [doctorLabel] names the specialty, like `Zahnarzt`, and [iconPath] draws it next to the
+     * heading. Without a [heading] the reply leads the surface.
+     */
+    fun messages(
+        surfaceId: String,
+        reply: AgentReply,
+        doctorLabel: String,
+        iconPath: String? = null,
+        heading: String? = null,
+    ): List<Map<String, Any?>> {
         val components = Components()
         val body = when {
-            reply.workflowState.phase == WorkflowPhase.BOOKED && reply.booking != null -> listOf(components.booking(reply, appointmentLabel))
+            reply.workflowState.phase == WorkflowPhase.BOOKED && reply.booking != null -> listOf(components.booking(reply, "${doctorLabel}termin"))
             reply.workflowState.phase == WorkflowPhase.AWAITING_CONFIRMATION -> components.confirmation(reply)
             reply.workflowState.phase == WorkflowPhase.SEARCH_RESULTS_READY && reply.recommendations.isNotEmpty() ->
                 reply.recommendations.byPractice().mapIndexed { index, practice -> components.practice(index, practice) }
             else -> emptyList()
         }
-        // The booking card says it all; elsewhere the reply leads, without the option list it renders as text
-        val heading = when {
-            body.isEmpty() -> reply.assistantMessage
-            reply.workflowState.phase == WorkflowPhase.BOOKED -> null
-            else -> reply.assistantMessage.lineSequence().first()
+        // The reply leads without the option list it renders as text; alone it stays plain text
+        val message = when {
+            body.isEmpty() -> components.text("message", reply.assistantMessage)
+            reply.workflowState.phase == WorkflowPhase.BOOKED -> components.heading("message", "Termin gebucht")
+            else -> components.heading("message", heading ?: reply.assistantMessage.lineSequence().first())
         }
-        components.add("root", "Column", "children" to listOfNotNull(heading?.let { components.text("message", it) }) + body)
+        val header = iconPath?.takeIf { it.isNotBlank() }
+            ?.let { components.row("header", components.icon("specialty", it, doctorLabel), message) }
+            ?: message
+        components.add("root", "Column", "children" to listOf(header) + body)
         return listOf(
             mapOf(
                 "version" to A2ui.VERSION,
@@ -49,6 +61,16 @@ object AppointmentSurface {
     /** A row of the basic catalog does not wrap. */
     private const val SLOTS_PER_ROW = 4
 
+    /**
+     * Drawn as path, as the named icons of the catalog need a font that the view does not have.
+     * From Material Design Icons (pictogrammers.com), Apache License 2.0.
+     */
+    private object Icons {
+        const val CLOCK = "M12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22C6.47,22 2,17.5 2,12A10,10 0 0,1 12,2M12.5,7V12.25L17,14.92L16.25,16.15L11,13V7H12.5Z"
+        const val PLACE = "M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A7,7 0 0,0 5,9C5,14.25 12,22 12,22C12,22 19,14.25 19,9A7,7 0 0,0 12,2Z"
+        const val CHECK = "M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z"
+    }
+
     private class Components {
         val all = mutableListOf<Map<String, Any?>>()
 
@@ -59,6 +81,23 @@ object AppointmentSurface {
 
         fun text(id: String, text: String, caption: Boolean = false): String =
             add(id, "Text", "text" to text, "variant" to if (caption) "caption" else "body")
+
+        /** The catalog has no variant for headings, it leaves them to Markdown. */
+        fun heading(id: String, text: String, level: Int = 3): String = text(id, "${"#".repeat(level)} $text")
+
+        /** Without a [label] the icon is decoration and screen readers skip it. */
+        fun icon(id: String, path: String, label: String? = null): String = add(
+            id,
+            "Icon",
+            "name" to mapOf("svgPath" to path),
+            *listOfNotNull(label?.let { "accessibility" to mapOf("label" to it) }).toTypedArray(),
+        )
+
+        fun row(id: String, vararg children: String): String =
+            add(id, "Row", "children" to children.toList(), "align" to "center")
+
+        private fun textWithIcon(id: String, path: String, text: String): String =
+            row("${id}_row", icon("${id}_icon", path), text(id, text))
 
         fun button(
             id: String,
@@ -85,7 +124,7 @@ object AppointmentSurface {
                 "${id}_info",
                 "Column",
                 "children" to listOfNotNull(
-                    text("${id}_title", first.title),
+                    heading("${id}_title", first.title, level = 4),
                     text("${id}_details", joined(date, first.priceLabel, first.providerName), caption = true),
                     first.description.takeIf { it.isNotBlank() }?.let { text("${id}_description", it, caption = true) },
                 ) + slots(id, options, timeOnly = date != null),
@@ -114,8 +153,8 @@ object AppointmentSurface {
                 "selection_info",
                 "Column",
                 "children" to listOf(
-                    text("selection_title", selected.title),
-                    text("selection_start", selected.displayStart()),
+                    heading("selection_title", selected.title, level = 4),
+                    textWithIcon("selection_start", Icons.CLOCK, selected.displayStart()),
                     text("selection_details", joined(selected.priceLabel, selected.providerName), caption = true),
                 ) + if (otherTimes.isEmpty()) {
                     emptyList()
@@ -141,9 +180,9 @@ object AppointmentSurface {
             val booked = reply.selectedOption()
             val appointment = booked?.let {
                 listOfNotNull(
-                    text("booking_practice", it.title),
-                    text("booking_start", it.displayStart()),
-                    it.address.takeIf(String::isNotBlank)?.let { address -> text("booking_address", address) },
+                    row("booking_practice_row", icon("booking_done", Icons.CHECK), heading("booking_practice", it.title, level = 4)),
+                    textWithIcon("booking_start", Icons.CLOCK, it.displayStart()),
+                    it.address.takeIf(String::isNotBlank)?.let { address -> textWithIcon("booking_address", Icons.PLACE, address) },
                 )
             }.orEmpty()
             val calendar = booked
@@ -153,7 +192,7 @@ object AppointmentSurface {
             val info = add(
                 "booking_info",
                 "Column",
-                "children" to listOf(text("booking_title", "Termin gebucht")) + appointment + listOf(
+                "children" to appointment + listOf(
                     text("booking_summary", booking.summary, caption = true),
                     text("booking_reference", "Referenz: ${booking.reference}", caption = true),
                 ) + calendar,

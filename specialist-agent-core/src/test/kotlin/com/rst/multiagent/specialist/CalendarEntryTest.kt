@@ -61,7 +61,8 @@ class CalendarEntryTest {
         val option = option(title = "Praxis Spreebogen Frankfurt am Main", address = "Beispielstraße 61, Frankfurt am Main")
         val components = booked(option)
 
-        assertEquals("Praxis Spreebogen Frankfurt am Main", components["booking_practice"]?.get("text"))
+        assertEquals("### Termin gebucht", components["message"]?.get("text"))
+        assertEquals("#### Praxis Spreebogen Frankfurt am Main", components["booking_practice"]?.get("text"))
         assertEquals("24.12.2026, 10:20 Uhr", components["booking_start"]?.get("text"))
         assertEquals("Beispielstraße 61, Frankfurt am Main", components["booking_address"]?.get("text"))
         assertEquals("Referenz: REF-1", components["booking_reference"]?.get("text"))
@@ -81,7 +82,15 @@ class CalendarEntryTest {
         val components = booked(option(durationMinutes = null, address = ""))
 
         assertEquals("Referenz: REF-1", components["booking_reference"]?.get("text"))
-        assertTrue(listOf("booking_qr", "booking_calendar", "booking_address").none { it in components })
+        assertTrue(listOf("booking_qr", "booking_calendar", "booking_address", "booking_address_icon").none { it in components })
+    }
+
+    @Test
+    fun `leads without an icon if the agent has none`() {
+        val components = booked(option())
+
+        assertEquals("message", (components.getValue("root")["children"] as List<*>).first())
+        assertTrue("specialty" !in components)
     }
 
     private fun entry(option: RecommendationOption) = CalendarEntry.of(option, "Zahnarzttermin", "REF-1")
@@ -101,7 +110,7 @@ class CalendarEntryTest {
             recommendations = listOf(option.copy(id = "X-0", title = "Andere"), option),
             booking = BookingConfirmation("REF-1", "Zahnarzttermin X-1 wurde reserviert."),
         )
-        val surface = AppointmentSurface.messages("s", reply, "Zahnarzttermin").single()["createSurface"] as Map<*, *>
+        val surface = AppointmentSurface.messages("s", reply, "Zahnarzt").single()["createSurface"] as Map<*, *>
         return (surface["components"] as List<*>).map { it as Map<*, *> }.associateBy { it["id"] as String }
     }
 

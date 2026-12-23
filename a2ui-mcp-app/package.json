@@ -5,7 +5,8 @@
   "description": "MCP App that renders the A2UI surfaces of the specialist agents",
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build"
+    "test": "node --test test/*.test.mjs",
+    "build": "tsc --noEmit && npm test && vite build"
   },
   "dependencies": {
     "@a2ui/lit": "0.17.1",

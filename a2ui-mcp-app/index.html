@@ -4,8 +4,35 @@
     <meta charset="UTF-8" />
     <title>Terminbuchung</title>
     <style>
+      /* Overrides the defaults of the A2UI renderer; first value light, second dark */
+      :root {
+        color-scheme: light dark;
+        --a2ui-color-on-background: light-dark(#1f2933, #e4e9ed);
+        --a2ui-color-surface: light-dark(#ffffff, #1d2529);
+        --a2ui-color-on-surface: var(--a2ui-color-on-background);
+        --a2ui-color-border: light-dark(#d5dee2, #37444a);
+        --a2ui-color-primary: light-dark(#0f766e, #5eead4);
+        --a2ui-color-primary-hover: light-dark(#115e59, #99f6e4);
+        --a2ui-color-on-primary: light-dark(#ffffff, #0b2e2b);
+        --a2ui-color-on-secondary: light-dark(#115e59, #a7f3e4);
+        --a2ui-color-secondary-hover: light-dark(#cdeae6, #24504b);
+        --a2ui-text-caption-color: light-dark(#52616b, #a9b6bd);
+        --a2ui-icon-color: var(--a2ui-color-primary);
+        --a2ui-card-border-radius: 12px;
+        --a2ui-card-padding: 16px;
+        --a2ui-card-margin: 0;
+        --a2ui-card-box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+        --a2ui-column-gap: 10px;
+        --a2ui-button-background: light-dark(#e6f4f2, #1b3a37);
+        --a2ui-button-border: 1px solid light-dark(#a9d5cf, #2f5f59);
+        --a2ui-button-border-radius: 8px;
+        --a2ui-button-margin: 0;
+        --a2ui-button-padding: 8px 14px;
+        --a2ui-button-font-weight: 600;
+        --a2ui-image-border-radius: 8px;
+      }
       body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; }
-      #status { color: #666; font-size: 0.9em; }
+      #status { color: var(--a2ui-text-caption-color); font-size: 0.9em; margin-top: 8px; }
     </style>
   </head>
   <body>
