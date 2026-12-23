@@ -1,6 +1,8 @@
 package com.rst.multiagent.specialist
 
 import com.rst.multiagent.shared.RecommendationOption
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -41,6 +43,23 @@ object AppointmentSelection {
     private val CONFIRMATION = wholeWords("ja", "jawohl", "bitte buchen", "bestätige", "bestätigen", "confirm", "mach das")
     private val DECLINE = wholeWords("nein", "doch nicht", "abbrechen", "stop", "stopp")
 
+    /** Turns an agreement into a question; "doch" is missing, as "ja doch" agrees. */
+    private val RESERVATION = wholeWords(
+        "aber", "lieber", "sondern", "statt", "stattdessen", "früher", "später", "nächsten? woche", "nächsten? monat",
+    )
+
+    private val ISO_DATE = Regex("(\\d{4})-(\\d{2})-(\\d{2})")
+    private val SHORT_DATE = Regex("(?<![\\d.])(\\d{1,2})\\.\\s?(\\d{1,2})\\.(\\d{4}|\\d{2})?")
+    private val MONTHS = listOf(
+        "januar|jan", "februar|feb", "märz|mrz", "april|apr", "mai", "juni|jun",
+        "juli|jul", "august|aug", "september|sept|sep", "oktober|okt", "november|nov", "dezember|dez",
+    ).map { Regex("(?:(?<!\\d)(\\d{1,2})\\.?\\s*)?(?<!\\p{L})(?:$it)(?!\\p{L})(?:\\.?\\s*(\\d{4}))?", RegexOption.IGNORE_CASE) }
+    private val WEEKDAYS = listOf("montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag|sonnabend", "sonntag")
+        .map { wholeWords(it) }
+
+    /** Words for a day, by their distance from today. */
+    private val RELATIVE_DAYS = listOf("heute", "(?<!guten )(?<!am )morgen", "übermorgen").map { wholeWords(it) }
+
     /**
      * The option [message] names. With an option on [held], a message that names it and
      * another one means the other one, and a time means the practice of the held option first.
@@ -64,6 +83,30 @@ object AppointmentSelection {
 
     /** Whether the message agrees; one that also declines does not. */
     fun isConfirmation(message: String): Boolean = CONFIRMATION.containsMatchIn(message) && !isDecline(message)
+
+    /** Whether the message agrees to [held] as it is: without a reservation and without naming another day. */
+    fun agreesTo(held: RecommendationOption, message: String, today: LocalDate): Boolean =
+        isConfirmation(message) && !RESERVATION.containsMatchIn(message) &&
+            !namesOtherDay(message, held.startTime()?.toLocalDate(), today)
+
+    /** Whether a day in the message differs from [day]; if that is unknown, any day does. */
+    private fun namesOtherDay(message: String, day: LocalDate?, today: LocalDate): Boolean {
+        fun differs(dayOfMonth: String, month: Int, year: String) = day == null ||
+            (dayOfMonth.isNotEmpty() && dayOfMonth.toInt() != day.dayOfMonth) || month != day.monthValue ||
+            (year.isNotEmpty() && year.toInt() != if (year.length == 2) day.year % 100 else day.year)
+
+        return ISO_DATE.findAll(message).any { (_, year, month, date) -> differs(date, month.toInt(), year) } ||
+            SHORT_DATE.findAll(message).any { (_, date, month, year) -> differs(date, month.toInt(), year) } ||
+            MONTHS.withIndex().any { (index, name) -> name.findAll(message).any { (_, date, year) -> differs(date, index + 1, year) } } ||
+            WEEKDAYS.withIndex().any { (index, name) -> name.containsMatchIn(message) && day?.dayOfWeek != DayOfWeek.of(index + 1) } ||
+            RELATIVE_DAYS.withIndex().any { (distance, name) -> name.containsMatchIn(message) && day != today.plusDays(distance.toLong()) }
+    }
+
+    /** The whole match and its groups, an absent one as empty text. */
+    private operator fun MatchResult.component1() = groupValues[0]
+    private operator fun MatchResult.component2() = groupValues[1]
+    private operator fun MatchResult.component3() = groupValues[2]
+    private operator fun MatchResult.component4() = groupValues[3]
 
     fun isDecline(message: String): Boolean = DECLINE.containsMatchIn(message)
 
