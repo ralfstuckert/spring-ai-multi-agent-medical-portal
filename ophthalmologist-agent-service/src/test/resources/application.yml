@@ -14,5 +14,6 @@ app:
     agent-name: ophthalmologist-agent-service
     specialty: ophthalmologist
     doctor-label: Augenarzt
+    icon-path: "M0 0h24v24H0z"
     database-schema: ophthalmologist
     providers: []
