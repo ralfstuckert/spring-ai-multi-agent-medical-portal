@@ -13,10 +13,25 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
 
+/**
+ * A conversation as it was read, with the [version] a change of it names. The version stays
+ * here, as the snapshot goes to REST clients and the model.
+ */
+data class StoredConversation(val snapshot: ConversationSnapshot, val version: Long)
+
 interface ConversationRepository {
-    /** Saves the conversation; [surface] replaces the stored A2UI surface, null keeps it. */
-    fun save(snapshot: ConversationSnapshot, surface: List<Map<String, Any?>>? = null): ConversationSnapshot
-    fun findById(conversationId: String): ConversationSnapshot?
+    fun create(snapshot: ConversationSnapshot): StoredConversation
+
+    /**
+     * Saves the conversation, if it still has the [version] it was read with; otherwise
+     * someone else has changed it, nothing is saved and the result is `false`.
+     * [surface] replaces the stored A2UI surface, null keeps it.
+     */
+    fun update(snapshot: ConversationSnapshot, version: Long, surface: List<Map<String, Any?>>? = null): Boolean
+
+    fun load(conversationId: String): StoredConversation?
+
+    fun findById(conversationId: String): ConversationSnapshot? = load(conversationId)?.snapshot
 
     /**
      * The last A2UI surface of the assigned agent, empty if there is none. Apart from the
@@ -32,19 +47,39 @@ class JdbcConversationRepository(
 
     private val objectMapper = jacksonObjectMapper().registerModule(JavaTimeModule())
 
-    override fun save(snapshot: ConversationSnapshot, surface: List<Map<String, Any?>>?): ConversationSnapshot {
-        val params = mapOf(
-            "conversationId" to snapshot.conversationId,
-            "status" to snapshot.status.name,
-            "route" to snapshot.route,
-            "workflowPhase" to snapshot.workflowState.phase.name,
-            "workflowContext" to objectMapper.writeValueAsString(snapshot.workflowState.context),
-            "knownFacts" to objectMapper.writeValueAsString(snapshot.knownFacts),
-            "messages" to objectMapper.writeValueAsString(snapshot.messages),
-            "surface" to surface?.let(objectMapper::writeValueAsString),
-        )
+    override fun create(snapshot: ConversationSnapshot): StoredConversation {
+        jdbcClient.sql(
+            """
+            INSERT INTO orchestrator.conversations (
+                conversation_id,
+                status,
+                route,
+                workflow_phase,
+                workflow_context,
+                known_facts,
+                messages,
+                version,
+                created_at,
+                updated_at
+            ) VALUES (
+                :conversationId,
+                :status,
+                :route,
+                :workflowPhase,
+                :workflowContext,
+                :knownFacts,
+                :messages,
+                0,
+                CURRENT_TIMESTAMP,
+                CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+        ).params(params(snapshot)).update()
+        return StoredConversation(snapshot, version = 0)
+    }
 
-        val updated = jdbcClient.sql(
+    override fun update(snapshot: ConversationSnapshot, version: Long, surface: List<Map<String, Any?>>?): Boolean =
+        jdbcClient.sql(
             """
             UPDATE orchestrator.conversations
             SET status = :status,
@@ -54,45 +89,27 @@ class JdbcConversationRepository(
                 known_facts = :knownFacts,
                 messages = :messages,
                 surface = COALESCE(CAST(:surface AS TEXT), surface),
+                version = version + 1,
                 updated_at = CURRENT_TIMESTAMP
-            WHERE conversation_id = :conversationId
+            WHERE conversation_id = :conversationId AND version = :version
             """.trimIndent(),
-        ).params(params).update()
+        )
+            .params(params(snapshot))
+            .param("version", version)
+            .param("surface", surface?.let(objectMapper::writeValueAsString))
+            .update() == 1
 
-        if (updated == 0) {
-            jdbcClient.sql(
-                """
-                INSERT INTO orchestrator.conversations (
-                    conversation_id,
-                    status,
-                    route,
-                    workflow_phase,
-                    workflow_context,
-                    known_facts,
-                    messages,
-                    surface,
-                    created_at,
-                    updated_at
-                ) VALUES (
-                    :conversationId,
-                    :status,
-                    :route,
-                    :workflowPhase,
-                    :workflowContext,
-                    :knownFacts,
-                    :messages,
-                    CAST(:surface AS TEXT),
-                    CURRENT_TIMESTAMP,
-                    CURRENT_TIMESTAMP
-                )
-                """.trimIndent(),
-            ).params(params).update()
-        }
+    private fun params(snapshot: ConversationSnapshot): Map<String, Any?> = mapOf(
+        "conversationId" to snapshot.conversationId,
+        "status" to snapshot.status.name,
+        "route" to snapshot.route,
+        "workflowPhase" to snapshot.workflowState.phase.name,
+        "workflowContext" to objectMapper.writeValueAsString(snapshot.workflowState.context),
+        "knownFacts" to objectMapper.writeValueAsString(snapshot.knownFacts),
+        "messages" to objectMapper.writeValueAsString(snapshot.messages),
+    )
 
-        return snapshot
-    }
-
-    override fun findById(conversationId: String): ConversationSnapshot? =
+    override fun load(conversationId: String): StoredConversation? =
         jdbcClient.sql(
             """
             SELECT conversation_id,
@@ -101,13 +118,14 @@ class JdbcConversationRepository(
                    workflow_phase,
                    workflow_context,
                    known_facts,
-                   messages
+                   messages,
+                   version
             FROM orchestrator.conversations
             WHERE conversation_id = :conversationId
             """.trimIndent(),
         )
             .param("conversationId", conversationId)
-            .query { rs, _ -> mapRow(rs) }
+            .query { rs, _ -> StoredConversation(mapRow(rs), rs.getLong("version")) }
             .optional()
             .orElse(null)
 

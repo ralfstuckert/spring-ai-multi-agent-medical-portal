@@ -52,6 +52,7 @@ class ConversationControllerIntegrationTest(
 
         val conversationId = conversation?.get("conversationId") as String
         assertNotNull(conversationId)
+        assertEquals(false, conversation.containsKey("version"))
 
         val response = client.post()
             .uri("/api/conversations/$conversationId/messages")
@@ -282,6 +283,7 @@ class ConversationControllerIntegrationTest(
         val structuredContent = stateResult["structuredContent"] as Map<*, *>
 
         assertEquals(conversationId, structuredContent["conversationId"])
+        assertEquals(false, structuredContent.containsKey("version"))
     }
 
     @Test
