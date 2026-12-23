@@ -9,6 +9,9 @@ spring:
     enabled: true
     schemas: orchestrator
   ai:
+    openai:
+      # No test calls the model; without a value the context needs OPENAI_API_KEY
+      api-key: test
     mcp:
       server:
         name: orchestrator-mcp-server

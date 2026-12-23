@@ -21,6 +21,10 @@ import org.springframework.ai.agent.ResumeState
 import org.springframework.ai.agent.RunIdentification
 import org.springframework.ai.agent.checkpoint.CheckpointStore
 import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 
 class SpecialistAgentServiceTest {
@@ -249,12 +253,78 @@ class SpecialistAgentServiceTest {
         assertThrows<IllegalArgumentException> { properties("dentist", "Zahnarzt").copy(accentHue = hue) }
     }
 
+    @Test
+    fun `takes a short answer and a correction before the search`() {
+        val reader = TestReader()
+        val client = TaskClient { newService(store = it, reader = reader) }
+
+        assertTrue(client.say("Zahnarzt in Berlin").assistantMessage.startsWith("Mir fehlen noch: Datum."))
+        val reply = client.say("morgen, aber doch lieber in Hamburg")
+
+        assertEquals("Hamburg", reply.workflowState.context["city"])
+        assertEquals("2026-12-24", reply.workflowState.context["appointmentDate"])
+        assertEquals(WorkflowPhase.SEARCH_RESULTS_READY, reply.workflowState.phase)
+    }
+
+    @Test
+    fun `asks for another date if the named one is over and keeps the city`() {
+        val client = TaskClient { newService(store = it) }
+
+        val question = client.say("Zahnarzt in Berlin am 2026-12-01")
+        assertTrue(question.assistantMessage.startsWith("Der 01.12.2026 ist schon vorbei. Mir fehlen noch: Datum."))
+        assertEquals(WorkflowPhase.COLLECTING_REQUIREMENTS, question.workflowState.phase)
+        assertTrue(question.recommendations.isEmpty())
+
+        val reply = client.say("morgen")
+        assertEquals("Berlin", reply.workflowState.context["city"])
+        assertEquals("2026-12-24", reply.workflowState.context["appointmentDate"])
+    }
+
+    @Test
+    fun `searches for today`() {
+        val client = TaskClient { newService(store = it) }
+
+        assertEquals(WorkflowPhase.SEARCH_RESULTS_READY, client.say("Berlin 2026-12-23").workflowState.phase)
+    }
+
+    @Test
+    fun `asks to send the message again if it cannot be read`() {
+        val reader = TestReader()
+        val client = TaskClient { newService(store = it, reader = reader) }
+        client.say("Zahnarzt in Berlin")
+
+        reader.down = true
+        val failed = client.say("morgen")
+        assertTrue(failed.assistantMessage.contains("Bitte schicke sie noch einmal"))
+        assertEquals(WorkflowPhase.COLLECTING_REQUIREMENTS, failed.workflowState.phase)
+
+        reader.down = false
+        val reply = client.say("morgen")
+        assertEquals("Berlin", reply.workflowState.context["city"])
+        assertEquals(WorkflowPhase.SEARCH_RESULTS_READY, reply.workflowState.phase)
+    }
+
+    @Test
+    fun `selects changes and books without the language model`() {
+        val reader = TestReader()
+        val client = TaskClient { newService(store = it, reader = reader) }
+        client.say("Morgen Zahnarzt in Berlin")
+        reader.down = true
+
+        client.say("1")
+        client.say("nein")
+        client.say("A-2")
+        assertEquals("BOOK-A-2", client.say("ja").booking?.reference)
+        assertEquals(listOf("Morgen Zahnarzt in Berlin"), reader.messages)
+    }
+
     private fun newService(
         specialty: String = "dentist",
         doctorLabel: String = "Zahnarzt",
         providerAName: String = "Praxisverbund Zahn Nord",
         providerBName: String = "Praxisverbund Zahn Süd",
         store: CheckpointStore = JsonTextCheckpointStore(),
+        reader: SearchRequestReader = TestReader(),
         clients: List<ProviderCatalogClient> = listOf(
             TestProviderClient("$specialty-provider-a", providerAName, listOf("A-1" to "09:00", "A-2" to "12:00")),
             TestProviderClient("$specialty-provider-b", providerBName, listOf("B-1" to "10:00", "B-2" to "15:00")),
@@ -265,7 +335,25 @@ class SpecialistAgentServiceTest {
             override val clients = clients
         },
         checkpointStore = store,
+        searchRequestReader = reader,
+        clock = Clock.fixed(Instant.parse("2026-12-23T12:00:00Z"), ZoneOffset.UTC),
     )
+
+    /** Stands in for the language model; null once it is [down]. */
+    private class TestReader : SearchRequestReader {
+        var down = false
+        val messages = mutableListOf<String>()
+
+        override fun read(message: String, known: SearchDetails, today: LocalDate): SearchDetails? {
+            messages += message
+            if (down) return null
+            val isoDate = Regex("\\d{4}-\\d{2}-\\d{2}").find(message)?.let { LocalDate.parse(it.value) }
+            return SearchDetails(
+                city = listOf("Berlin", "Hamburg").firstOrNull { it in message },
+                date = isoDate ?: today.plusDays(1).takeIf { message.contains("morgen", ignoreCase = true) },
+            )
+        }
+    }
 
     /** Three practices of two providers with twelve options, two of them at 14:00. */
     private fun practices() = listOf(

@@ -10,6 +10,8 @@ import com.rst.multiagent.shared.SearchResponse
 import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.specialist.ProviderCatalog
 import com.rst.multiagent.specialist.ProviderCatalogClient
+import com.rst.multiagent.specialist.SearchDetails
+import com.rst.multiagent.specialist.SearchRequestReader
 import org.a2aproject.sdk.spec.A2AClientException
 import org.a2aproject.sdk.spec.TaskState
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -115,6 +117,13 @@ class OphthalmologistAgentContractTest(
 
     @TestConfiguration
     class TestConfig {
+
+        /** Stands in for the language model. */
+        @Bean
+        @Primary
+        fun testSearchRequestReader() = SearchRequestReader { message, _, today ->
+            SearchDetails("Berlin".takeIf { it in message }, today.plusDays(1).takeIf { message.startsWith("Morgen") })
+        }
 
         @Bean
         @Primary
