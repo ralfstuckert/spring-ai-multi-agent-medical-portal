@@ -212,6 +212,14 @@ docker exec multiagent-postgres psql -U multiagent -d multiagent -c '\dt *.*' -P
 
 Eine andere Datenbank stellt man über Umgebungsvariablen ein, zum Beispiel `ORCHESTRATOR_DB_URL`, `ORCHESTRATOR_DB_USERNAME` und `ORCHESTRATOR_DB_PASSWORD`. Für die Fachagenten beginnen sie mit `DENTIST_` und `OPHTHALMOLOGIST_`.
 
+## Diagramme
+
+Die Diagramme der Doku sind mit [D2](https://d2lang.com) gezeichnet. Die Quellen liegen in `docs/diagramme`, die fertigen Bilder in `docs/images`. Nach einer Änderung das Bild neu erzeugen, zum Beispiel:
+
+```bash
+d2 docs/diagramme/frage.d2 docs/images/ablauf-frage.svg
+```
+
 ## Arbeitsweise
 
 Größere Änderungen werden mit [OpenSpec](https://github.com/Fission-AI/OpenSpec) geplant: erst ein Vorschlag, dann die Umsetzung, danach das Archiv. Was das System leisten soll, steht in [openspec/specs](../openspec/specs), abgeschlossene Änderungen mit ihren Begründungen in [openspec/changes/archive](../openspec/changes/archive).

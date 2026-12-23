@@ -25,32 +25,9 @@ Der Host spricht mit dem Orchestrator über **MCP** (Model Context Protocol), da
 
 ## Von der Frage zur Ansicht
 
-```mermaid
-sequenceDiagram
-    actor P as Patient
-    participant H as Host<br/>mit Sprachmodell
-    participant V as MCP App im Host
-    participant O as Orchestrator
-    participant F as Zahnarzt-Agent
-    participant A as Zwei Anbieter
+![Ablauf von der Frage bis zur Ansicht in vier Schritten zwischen Chat, Ansicht, Orchestrator und Zahnarzt-Agent](images/ablauf-frage.svg)
 
-    P->>H: „Ich brauche morgen einen<br/>Zahnarzttermin in Berlin.“
-    H->>O: MCP: conversation_step
-    O->>F: Agent-Card lesen
-    F-->>O: Name, Fähigkeiten, „kann A2UI“
-    Note over O: Sprachmodell wählt<br/>den Zahnarzt-Agenten
-    O->>F: A2A: Nachricht + „Aufrufer kann A2UI zeigen“
-    Note over F: Sprachmodell liest<br/>Stadt und Datum
-    F->>A: MCP: Termine suchen
-    A-->>F: freie Zeiten
-    F-->>O: A2A: Task wartet auf Eingabe<br/>Text + Daten + A2UI-Oberfläche
-    O-->>H: MCP-Ergebnis: kurzer Text fürs Modell,<br/>Oberfläche in _meta
-    H->>V: App laden, Ergebnis übergeben
-    V->>O: MCP: conversation_view
-    O-->>V: letzter Stand der Oberfläche
-    V-->>P: Karten mit freien Zeiten
-    H-->>P: kurze Antwort im Chat
-```
+Die Nummern entsprechen den Abschnitten darunter. Orange steht für das, was ein Teilnehmer selbst tut.
 
 ### 1. Den passenden Agenten finden
 
@@ -154,25 +131,9 @@ Das Ergebnis ist zweigeteilt:
 
 Ein Klick auf eine Uhrzeit geht am Sprachmodell vorbei. Er ist dadurch schnell, und kein Modell kann ihn umdeuten.
 
-```mermaid
-sequenceDiagram
-    actor P as Patient
-    participant V as MCP App im Host
-    participant H as Host<br/>mit Sprachmodell
-    participant O as Orchestrator
-    participant F as Zahnarzt-Agent
+![Ablauf eines Klicks: von der Ansicht über den Orchestrator zum Zahnarzt-Agenten und zurück, danach die Meldung an den Chat](images/ablauf-klick.svg)
 
-    P->>V: klickt auf 09:10
-    V->>O: MCP: conversation_action<br/>select_option, DPA-1
-    Note over O: Agent steht schon fest,<br/>keine neue Auswahl
-    O->>F: A2A: Klick im wartenden Task
-    Note over F: wirkt wie die<br/>Eingabe „DPA-1“
-    F-->>O: vorgemerkt + neue Oberfläche
-    O-->>V: neue Oberfläche in _meta
-    V-->>P: „Passt dieser Termin?“ in derselben Ansicht
-    V->>H: ui/update-model-context:<br/>„Ich habe DPA-1 … vorgemerkt“
-    Note over H: keine Modellrunde,<br/>gelesen wird es mit der<br/>nächsten Nachricht
-```
+Im Protokoll heißt der erste Pfeil `conversation_action`, die Meldung an den Chat `ui/update-model-context`. Sie löst keine Antwort des Modells aus.
 
 Technisch laufen auch die Aufrufe der App über den Host. Er reicht sie nur durch, deshalb fehlt dieser Umweg im Bild.
 
@@ -184,23 +145,7 @@ Technisch laufen auch die Aufrufe der App über den Host. Er reicht sie nur durc
 
 A2A kennt **Tasks**: Aufgaben mit einer ID und einem Zustand. In der Demo ist ein Buchungsdialog genau ein Task.
 
-```mermaid
-stateDiagram-v2
-    state "Wartet auf Eingabe (INPUT_REQUIRED)" as W {
-        state "Stadt oder Datum fehlt" as Q
-        state "Terminliste liegt vor" as L
-        state "Termin ist vorgemerkt" as B
-        Q --> L: Angaben vollständig
-        L --> B: Termin gewählt
-        B --> L: „nein“ oder „Andere Praxis“
-        B --> B: andere Zeit
-    }
-    state "Abgeschlossen (COMPLETED)" as C
-    [*] --> Q: Nachricht, Angaben fehlen
-    [*] --> L: Nachricht mit Stadt und Datum
-    B --> C: „ja“ oder „Termin buchen“
-    C --> [*]
-```
+<img src="images/ablauf-task.svg" width="440" alt="Zustände eines Tasks: Er wartet auf Eingabe, bis Angaben, Auswahl und Zusage vorliegen, und ist mit der Buchung abgeschlossen">
 
 - **Warten:** Solange der Dialog läuft, steht der Task nach jeder Antwort auf `TASK_STATE_INPUT_REQUIRED`. Der Orchestrator merkt sich die ID und schickt die nächste Nachricht an denselben Task.
 - **Neustart:** Task und Dialogstand liegen in Postgres. Ein Dialog läuft deshalb nach einem Neustart des Fachagenten weiter.
@@ -238,6 +183,13 @@ Der Orchestrator speichert deshalb zu jeder Unterhaltung die letzte Oberfläche.
 - **Die App** leitet aus dem Farbton alle Akzentfarben ab. Hell oder dunkel übernimmt sie vom Host.
 
 Der Farbton ist eine eigene Zusatzangabe dieser Demo (`portalAccentHue`) und gehört nicht zum Standard A2UI 1.0.
+
+## Entscheidungen hinter dem Aufbau
+
+- **Ein Eingang:** Patienten erreichen das Portal nur über den Orchestrator. Er gibt jede Nachricht an genau einen Fachagenten weiter oder fragt selbst zurück, wenn das Fachgebiet unklar ist.
+- **Fachagenten sprechen A2A, nicht MCP:** Jeder Fachagent hat nur diese eine Schnittstelle nach außen. Ein Team kann seinen Agenten darüber auch ohne Orchestrator entwickeln und testen.
+- **Der Fachagent besitzt den ganzen Vorgang:** Er sammelt die Angaben, fragt seine Anbieter, führt ihre Termine zu einer Liste zusammen und bucht beim Anbieter des gewählten Termins.
+- **Das Portal nennt keine Fachgebiete:** Gegenüber dem Host beschreibt es sich nur allgemein als Portal für medizinische Termine. Sonst müsste man diese Beschreibung mit jedem neuen Fachagenten ändern.
 
 ## Einen weiteren Fachagenten anbinden
 

@@ -1,0 +1,29 @@
+...@stil
+vars: {
+  d2-config: {
+    layout-engine: elk
+    theme: 0
+    pad: 24
+  }
+}
+shape: sequence-diagram
+c: "Chat\n(Claude Desktop)" {class: chat}
+v: "Ansicht\n(MCP App)" {class: ansicht}
+o: "Orchestrator" {class: portal}
+f: "Zahnarzt-Agent" {class: agent}
+
+s1: "Der Klick, ohne Sprachmodell" {
+  class: gruppe; shape: edge-group
+  v -> v: "Patient klickt\nauf 09:10" {class: selbst}
+  v -> o: "Klick auf DPA-1" {class: hin}
+  o -> f: "Klick im\nwartenden Task" {class: hin}
+  f -> f: "wie Eingabe\n„DPA-1“" {class: selbst}
+  f -> o: "neue Oberfläche" {class: zurueck}
+  o -> v: "neue Oberfläche" {class: zurueck}
+  v -> v: "zeigt „Passt\ndieser Termin?“" {class: selbst}
+}
+s2: "Danach erfährt es das Modell" {
+  class: gruppe; shape: edge-group
+  v -> c: "„DPA-1 vorgemerkt“" {class: hin}
+  c -> c: "liest es mit\nder nächsten\nNachricht" {class: selbst}
+}

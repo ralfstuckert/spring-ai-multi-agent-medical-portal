@@ -1,0 +1,39 @@
+...@stil
+vars: {
+  d2-config: {
+    layout-engine: elk
+    theme: 0
+    pad: 24
+  }
+}
+shape: sequence-diagram
+c: "Chat\n(Claude Desktop)" {class: chat}
+v: "Ansicht\n(MCP App)" {class: ansicht}
+o: "Orchestrator" {class: portal}
+f: "Zahnarzt-Agent" {class: agent}
+
+s1: "1  Agenten finden" {
+  class: gruppe; shape: edge-group
+  c -> o: "Frage des Patienten" {class: hin}
+  o -> f: "Agent-Card lesen" {class: hin}
+  f -> o: "Fähigkeiten,\n„kann A2UI“" {class: zurueck}
+  o -> o: "Sprachmodell\nwählt Agenten" {class: selbst}
+}
+s2: "2  Oberfläche anfordern" {
+  class: gruppe; shape: edge-group
+  o -> f: "Frage, „kann\nA2UI zeigen“" {class: hin}
+}
+s3: "3  Fachagent antwortet" {
+  class: gruppe; shape: edge-group
+  f -> f: "Sprachmodell\nliest Stadt\nund Datum" {class: selbst}
+  f -> f: "fragt zwei\nAnbieter" {class: selbst}
+  f -> o: "Text, Daten,\nOberfläche" {class: zurueck}
+}
+s4: "4  Ansicht erscheint im Chat" {
+  class: gruppe; shape: edge-group
+  o -> c: "kurzer Text, Oberfläche" {class: zurueck}
+  c -> v: "App laden" {class: hin}
+  v -> o: "letzter Stand?" {class: hin}
+  o -> v: "Oberfläche" {class: zurueck}
+  v -> v: "zeigt freie\nZeiten" {class: selbst}
+}

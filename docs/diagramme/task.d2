@@ -1,0 +1,25 @@
+...@stil
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 24
+  }
+}
+direction: down
+start: "" {shape: circle; width: 24; height: 24; style: {fill: "#22242A"; stroke: "#22242A"}}
+w: "Task wartet\n(INPUT_REQUIRED)" {
+  class: gruppe
+  label.near: bottom-left
+  q: "Stadt oder Datum fehlt" {class: agent}
+  l: "Terminliste liegt vor" {class: agent}
+  b: "Termin ist vorgemerkt" {class: agent}
+  q -> l: "Angaben vollständig" {class: hin}
+  l -> b: "Zeit gewählt" {class: hin}
+  b -> l: "„nein“, „Andere Praxis“" {class: hin}
+  b -> b: "andere Zeit" {class: hin}
+}
+e: "Task abgeschlossen\n(COMPLETED)" {class: portal}
+start -> w.q: "Angaben fehlen" {class: hin}
+start -> w.l: "Stadt und Datum genannt" {class: hin}
+w.b -> e: "„ja“ oder „Termin buchen“" {class: hin}
