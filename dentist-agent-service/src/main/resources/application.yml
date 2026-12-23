@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: 9081
 
 spring:
   application:
@@ -49,7 +49,7 @@ app:
     providers:
       - id: dentist-provider-a
         name: Praxisverbund Zahn Nord
-        mcp-url: http://localhost:8093/mcp
+        mcp-url: http://localhost:9093/mcp
       - id: dentist-provider-b
         name: Praxisverbund Zahn Süd
-        mcp-url: http://localhost:8094/mcp
+        mcp-url: http://localhost:9094/mcp

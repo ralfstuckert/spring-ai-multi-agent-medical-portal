@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DENTIST_URL="${DENTIST_URL:-http://localhost:8081}"
-OPHTHALMOLOGIST_URL="${OPHTHALMOLOGIST_URL:-http://localhost:8082}"
+DENTIST_URL="${DENTIST_URL:-http://localhost:9081}"
+OPHTHALMOLOGIST_URL="${OPHTHALMOLOGIST_URL:-http://localhost:9082}"
 
 fail() {
   printf '[a2a-demo] FEHLER: %s\n' "$*" >&2
@@ -28,8 +28,8 @@ A2A 1.0 über HTTP+JSON: Eine Nachricht ohne --task-id beginnt einen neuen Task.
 der Task auf eine Antwort (TASK_STATE_INPUT_REQUIRED), setzt --task-id den Dialog fort.
 
 Options:
-  --dentist-url <url>                Base URL des Dentist-Agents. Default: http://localhost:8081
-  --ophthalmologist-url <url>        Base URL des Ophthalmologist-Agents. Default: http://localhost:8082
+  --dentist-url <url>                Base URL des Dentist-Agents. Default: http://localhost:9081
+  --ophthalmologist-url <url>        Base URL des Ophthalmologist-Agents. Default: http://localhost:9082
   --url <url>                        Base URL für den generischen send-Befehl
   --conversation-id <id>             Context-Id der A2A-Message; Default wird automatisch erzeugt
   --task-id <id>                     Id des wartenden Tasks, der fortgesetzt wird
@@ -40,7 +40,7 @@ Examples:
   bash scripts/a2a-curl-demo.sh dentist --message "Morgen Zahnarzt in Berlin"
   bash scripts/a2a-curl-demo.sh dentist --conversation-id <id> --task-id <id> --message "1"
   bash scripts/a2a-curl-demo.sh ophthalmologist --message "Morgen Augenarzt in Berlin"
-  bash scripts/a2a-curl-demo.sh send --url http://localhost:8081 --message "Morgen Zahnarzt in Hamburg"
+  bash scripts/a2a-curl-demo.sh send --url http://localhost:9081 --message "Morgen Zahnarzt in Hamburg"
 EOF
 }
 

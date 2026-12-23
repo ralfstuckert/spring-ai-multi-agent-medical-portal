@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ORCHESTRATOR_BASE_URL="${ORCHESTRATOR_BASE_URL:-http://localhost:8080}"
+ORCHESTRATOR_BASE_URL="${ORCHESTRATOR_BASE_URL:-http://localhost:9080}"
 MCP_URL="${MCP_URL:-${ORCHESTRATOR_BASE_URL%/}/mcp}"
-DENTIST_URL="${DENTIST_URL:-http://localhost:8081}"
-OPHTHALMOLOGIST_URL="${OPHTHALMOLOGIST_URL:-http://localhost:8082}"
-DENTIST_PROVIDER_A_MCP_URL="${DENTIST_PROVIDER_A_MCP_URL:-http://localhost:8093/mcp}"
-DENTIST_PROVIDER_B_MCP_URL="${DENTIST_PROVIDER_B_MCP_URL:-http://localhost:8094/mcp}"
-OPHTHALMOLOGIST_PROVIDER_A_MCP_URL="${OPHTHALMOLOGIST_PROVIDER_A_MCP_URL:-http://localhost:8095/mcp}"
-OPHTHALMOLOGIST_PROVIDER_B_MCP_URL="${OPHTHALMOLOGIST_PROVIDER_B_MCP_URL:-http://localhost:8096/mcp}"
+DENTIST_URL="${DENTIST_URL:-http://localhost:9081}"
+OPHTHALMOLOGIST_URL="${OPHTHALMOLOGIST_URL:-http://localhost:9082}"
+DENTIST_PROVIDER_A_MCP_URL="${DENTIST_PROVIDER_A_MCP_URL:-http://localhost:9093/mcp}"
+DENTIST_PROVIDER_B_MCP_URL="${DENTIST_PROVIDER_B_MCP_URL:-http://localhost:9094/mcp}"
+OPHTHALMOLOGIST_PROVIDER_A_MCP_URL="${OPHTHALMOLOGIST_PROVIDER_A_MCP_URL:-http://localhost:9095/mcp}"
+OPHTHALMOLOGIST_PROVIDER_B_MCP_URL="${OPHTHALMOLOGIST_PROVIDER_B_MCP_URL:-http://localhost:9096/mcp}"
 MCP_MESSAGE="${MCP_MESSAGE:-Morgen Zahnarzt in Berlin}"
 DENTIST_MESSAGE="${DENTIST_MESSAGE:-Morgen Zahnarzt in Berlin}"
 OPHTHALMOLOGIST_MESSAGE="${OPHTHALMOLOGIST_MESSAGE:-Morgen Augenarzt in Berlin}"
@@ -33,14 +33,14 @@ Usage:
   bash scripts/demo-all.sh help
 
 Options:
-  --orchestrator-url <url>                   Base URL des Orchestrators. Default: http://localhost:8080
+  --orchestrator-url <url>                   Base URL des Orchestrators. Default: http://localhost:9080
   --mcp-url <url>                            Vollständige MCP-URL. Default: <orchestrator-url>/mcp
-  --dentist-url <url>                        Base URL des Dentist-Agents. Default: http://localhost:8081
-  --ophthalmologist-url <url>                Base URL des Ophthalmologist-Agents. Default: http://localhost:8082
-  --dentist-provider-a-mcp-url <url>         MCP-URL des Dentist-Provider-A-Servers. Default: http://localhost:8093/mcp
-  --dentist-provider-b-mcp-url <url>         MCP-URL des Dentist-Provider-B-Servers. Default: http://localhost:8094/mcp
-  --ophthalmologist-provider-a-mcp-url <url> MCP-URL des Ophthalmologist-Provider-A-Servers. Default: http://localhost:8095/mcp
-  --ophthalmologist-provider-b-mcp-url <url> MCP-URL des Ophthalmologist-Provider-B-Servers. Default: http://localhost:8096/mcp
+  --dentist-url <url>                        Base URL des Dentist-Agents. Default: http://localhost:9081
+  --ophthalmologist-url <url>                Base URL des Ophthalmologist-Agents. Default: http://localhost:9082
+  --dentist-provider-a-mcp-url <url>         MCP-URL des Dentist-Provider-A-Servers. Default: http://localhost:9093/mcp
+  --dentist-provider-b-mcp-url <url>         MCP-URL des Dentist-Provider-B-Servers. Default: http://localhost:9094/mcp
+  --ophthalmologist-provider-a-mcp-url <url> MCP-URL des Ophthalmologist-Provider-A-Servers. Default: http://localhost:9095/mcp
+  --ophthalmologist-provider-b-mcp-url <url> MCP-URL des Ophthalmologist-Provider-B-Servers. Default: http://localhost:9096/mcp
   --mcp-message <text>                       Demo-Nachricht für den Orchestrator via MCP
   --dentist-message <text>                   Demo-Nachricht für den Dentist-Agent
   --ophthalmologist-message <text>           Demo-Nachricht für den Ophthalmologist-Agent

@@ -1,5 +1,5 @@
 server:
-  port: 8082
+  port: 9082
 
 spring:
   application:
@@ -49,7 +49,7 @@ app:
     providers:
       - id: ophthalmologist-provider-a
         name: Augenzentrum Nord
-        mcp-url: http://localhost:8095/mcp
+        mcp-url: http://localhost:9095/mcp
       - id: ophthalmologist-provider-b
         name: Augenzentrum Süd
-        mcp-url: http://localhost:8096/mcp
+        mcp-url: http://localhost:9096/mcp

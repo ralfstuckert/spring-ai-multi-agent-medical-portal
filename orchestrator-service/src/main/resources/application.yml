@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: 9080
 
 spring:
   application:
@@ -48,8 +48,8 @@ management:
 app:
   orchestrator:
     agent-base-urls:
-      - http://localhost:8081
-      - http://localhost:8082
+      - http://localhost:9081
+      - http://localhost:9082
     mcp-allowed-origin-patterns:
       - https://chatgpt.com
       - https://*.chatgpt.com

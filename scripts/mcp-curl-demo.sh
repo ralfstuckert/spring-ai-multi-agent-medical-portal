@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MCP_URL="${MCP_URL:-http://localhost:8080/mcp}"
+MCP_URL="${MCP_URL:-http://localhost:9080/mcp}"
 ORIGIN="${MCP_ORIGIN:-https://chatgpt.com}"
 CLIENT_NAME="${MCP_CLIENT_NAME:-mcp-curl-demo}"
 CLIENT_VERSION="${MCP_CLIENT_VERSION:-1.0.0}"
@@ -35,7 +35,7 @@ Usage:
   bash scripts/mcp-curl-demo.sh help
 
 Options:
-  --url <mcp-url>                Full MCP endpoint URL. Default: http://localhost:8080/mcp
+  --url <mcp-url>                Full MCP endpoint URL. Default: http://localhost:9080/mcp
   --origin <origin>              Origin header for MCP/CORS requests. Default: https://chatgpt.com
   --protocol-version <version>   MCP protocol version. Default: 2025-06-18
   --tool <tool-name>             Tool-Name für den generischen call-tool-Befehl
@@ -45,10 +45,10 @@ Options:
 
 Examples:
   bash scripts/mcp-curl-demo.sh list-tools
-  bash scripts/mcp-curl-demo.sh --url http://localhost:8093/mcp call-tool --tool search_dentist_appointments --arguments-json '{"city":"Berlin","appointmentDate":"2027-01-15"}'
+  bash scripts/mcp-curl-demo.sh --url http://localhost:9093/mcp call-tool --tool search_dentist_appointments --arguments-json '{"city":"Berlin","appointmentDate":"2027-01-15"}'
   bash scripts/mcp-curl-demo.sh step --message "Ich brauche morgen einen Zahnarzttermin in Berlin"
   bash scripts/mcp-curl-demo.sh state --conversation-id <conversation-id>
-  bash scripts/mcp-curl-demo.sh --url http://localhost:8093/mcp list-tools
+  bash scripts/mcp-curl-demo.sh --url http://localhost:9093/mcp list-tools
 EOF
 }
 

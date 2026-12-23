@@ -12,19 +12,19 @@ Das Startskript SHALL mit `start` die ausführbaren JARs bauen und danach Postgr
 #### Scenario: Start aus sauberem Zustand
 - **WHEN** kein Dienst des Stacks läuft und `start` aufgerufen wird
 - **THEN** laufen danach alle sieben Dienste und Postgres
-- **AND** das Skript nennt `http://localhost:8080/mcp` als MCP-Endpunkt
+- **AND** das Skript nennt `http://localhost:9080/mcp` als MCP-Endpunkt
 
 #### Scenario: Start ohne Build
 - **WHEN** die JARs schon gebaut sind und `start --skip-build` aufgerufen wird
 - **THEN** startet der Stack ohne Maven-Lauf
 
 ### Requirement: Start nur bei freien Voraussetzungen
-Das Startskript MUST den Start ablehnen, bevor es baut oder einen Dienst startet, wenn der gewählte Anbieter des Sprachmodells unbekannt ist, dessen API-Key fehlt oder einer der Ports 8080, 8081, 8082 oder 8093 bis 8096 belegt ist. Die Meldung MUST die Ursache nennen.
+Das Startskript MUST den Start ablehnen, bevor es baut oder einen Dienst startet, wenn der gewählte Anbieter des Sprachmodells unbekannt ist, dessen API-Key fehlt oder einer der Ports 9080, 9081, 9082 oder 9093 bis 9096 belegt ist. Die Meldung MUST die Ursache nennen.
 
 #### Scenario: Port belegt
-- **WHEN** ein anderer Prozess auf Port 8081 lauscht und `start` aufgerufen wird
+- **WHEN** ein anderer Prozess auf Port 9081 lauscht und `start` aufgerufen wird
 - **THEN** startet das Skript keinen Dienst
-- **AND** meldet, dass Port 8081 belegt ist
+- **AND** meldet, dass Port 9081 belegt ist
 
 #### Scenario: API-Key fehlt
 - **WHEN** kein Anbieter angegeben ist, `OPENAI_API_KEY` nicht gesetzt ist und `start` aufgerufen wird

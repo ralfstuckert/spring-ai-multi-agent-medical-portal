@@ -29,7 +29,7 @@ class PlaygroundRunner(
     override fun run(args: ApplicationArguments) {
         val agentUrl = args.getOptionValues("agent-url")?.firstOrNull()
         if (agentUrl.isNullOrBlank()) {
-            println("Usage: --agent-url=http://localhost:8081 [--conversation-id=<id>] [--message=<text>]")
+            println("Usage: --agent-url=http://localhost:9081 [--conversation-id=<id>] [--message=<text>]")
             exit()
             return
         }

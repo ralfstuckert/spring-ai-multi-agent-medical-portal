@@ -217,7 +217,7 @@ check_mcp_preflight() {
     -H 'Origin: https://chatgpt.com' \
     -H 'Access-Control-Request-Method: POST' \
     -H 'Access-Control-Request-Headers: content-type,mcp-session-id,mcp-protocol-version' \
-    http://localhost:8080/mcp/actions)"
+    http://localhost:9080/mcp/actions)"
 
   [[ "$status" == "204" ]] || fail "MCP-Preflight liefert HTTP $status statt 204."
   grep -qi '^Access-Control-Allow-Origin: https://chatgpt.com' "$headers_file" || fail "MCP-Preflight erlaubt den ChatGPT-Origin nicht."
@@ -258,7 +258,7 @@ check_sse_stream() {
 
   curl -sS -N --max-time 2 \
     -D "$headers_file" \
-    "http://localhost:8080/api/conversations/$conversation_id/events" \
+    "http://localhost:9080/api/conversations/$conversation_id/events" \
     -o "$body_file" || curl_exit=$?
 
   if [[ "$curl_exit" -ne 0 && "$curl_exit" -ne 28 ]]; then
@@ -302,7 +302,7 @@ require_command java
 check_language_model
 log "Sprachmodell: $LLM_NAME (MEDICAL_LLM=$MEDICAL_LLM)"
 
-for port in 8080 8081 8082 8093 8094 8095 8096; do
+for port in 9080 9081 9082 9093 9094 9095 9096; do
   ensure_port_available "$port"
 done
 
@@ -339,18 +339,18 @@ start_jar dentist-agent-service dentist-agent-service
 start_jar ophthalmologist-agent-service ophthalmologist-agent-service
 start_jar orchestrator-service orchestrator-service
 
-wait_for_mcp_tools "Dentist Provider A" "http://localhost:8093/mcp" "search_dentist_appointments" "book_dentist_appointment" "$LOG_DIR/dentist-provider-a-mcp-mock.log"
-wait_for_mcp_tools "Dentist Provider B" "http://localhost:8094/mcp" "search_dentist_appointments" "book_dentist_appointment" "$LOG_DIR/dentist-provider-b-mcp-mock.log"
-wait_for_mcp_tools "Ophthalmologist Provider A" "http://localhost:8095/mcp" "search_ophthalmologist_appointments" "book_ophthalmologist_appointment" "$LOG_DIR/ophthalmologist-provider-a-mcp-mock.log"
-wait_for_mcp_tools "Ophthalmologist Provider B" "http://localhost:8096/mcp" "search_ophthalmologist_appointments" "book_ophthalmologist_appointment" "$LOG_DIR/ophthalmologist-provider-b-mcp-mock.log"
-wait_for_http_status "Dentist Agent" "http://localhost:8081/.well-known/agent-card.json" '^200$' "$LOG_DIR/dentist-agent-service.log"
-wait_for_http_status "Ophthalmologist Agent" "http://localhost:8082/.well-known/agent-card.json" '^200$' "$LOG_DIR/ophthalmologist-agent-service.log"
-wait_for_http_status "Orchestrator" "http://localhost:8080/actuator/health" '^200$' "$LOG_DIR/orchestrator-service.log"
-wait_for_http_status "Orchestrator Root" "http://localhost:8080/" '^200$' "$LOG_DIR/orchestrator-service.log"
+wait_for_mcp_tools "Dentist Provider A" "http://localhost:9093/mcp" "search_dentist_appointments" "book_dentist_appointment" "$LOG_DIR/dentist-provider-a-mcp-mock.log"
+wait_for_mcp_tools "Dentist Provider B" "http://localhost:9094/mcp" "search_dentist_appointments" "book_dentist_appointment" "$LOG_DIR/dentist-provider-b-mcp-mock.log"
+wait_for_mcp_tools "Ophthalmologist Provider A" "http://localhost:9095/mcp" "search_ophthalmologist_appointments" "book_ophthalmologist_appointment" "$LOG_DIR/ophthalmologist-provider-a-mcp-mock.log"
+wait_for_mcp_tools "Ophthalmologist Provider B" "http://localhost:9096/mcp" "search_ophthalmologist_appointments" "book_ophthalmologist_appointment" "$LOG_DIR/ophthalmologist-provider-b-mcp-mock.log"
+wait_for_http_status "Dentist Agent" "http://localhost:9081/.well-known/agent-card.json" '^200$' "$LOG_DIR/dentist-agent-service.log"
+wait_for_http_status "Ophthalmologist Agent" "http://localhost:9082/.well-known/agent-card.json" '^200$' "$LOG_DIR/ophthalmologist-agent-service.log"
+wait_for_http_status "Orchestrator" "http://localhost:9080/actuator/health" '^200$' "$LOG_DIR/orchestrator-service.log"
+wait_for_http_status "Orchestrator Root" "http://localhost:9080/" '^200$' "$LOG_DIR/orchestrator-service.log"
 
-dentist_card="$(curl -fsS http://localhost:8081/.well-known/agent-card.json)"
-ophthalmologist_card="$(curl -fsS http://localhost:8082/.well-known/agent-card.json)"
-orchestrator_root="$(curl -fsS http://localhost:8080/)"
+dentist_card="$(curl -fsS http://localhost:9081/.well-known/agent-card.json)"
+ophthalmologist_card="$(curl -fsS http://localhost:9082/.well-known/agent-card.json)"
+orchestrator_root="$(curl -fsS http://localhost:9080/)"
 assert_json_equals "$dentist_card" "name" "dentist-agent-service"
 assert_json_equals "$ophthalmologist_card" "name" "ophthalmologist-agent-service"
 for card in "$dentist_card" "$ophthalmologist_card"; do
@@ -387,58 +387,58 @@ PY
 }
 
 a2a_context="smoke-a2a-$(date +%s)"
-a2a_search="$(a2a_send http://localhost:8081 "$a2a_context" "" "Morgen Zahnarzt in Berlin")"
+a2a_search="$(a2a_send http://localhost:9081 "$a2a_context" "" "Morgen Zahnarzt in Berlin")"
 assert_json_equals "$a2a_search" "task.status.state" "TASK_STATE_INPUT_REQUIRED"
 a2a_task_id="$(printf '%s' "$a2a_search" | json_get "task.id")"
-a2a_selection="$(a2a_send http://localhost:8081 "$a2a_context" "$a2a_task_id" "1")"
+a2a_selection="$(a2a_send http://localhost:9081 "$a2a_context" "$a2a_task_id" "1")"
 assert_json_equals "$a2a_selection" "task.id" "$a2a_task_id"
 assert_json_equals "$a2a_selection" "task.status.state" "TASK_STATE_INPUT_REQUIRED"
-a2a_booking="$(a2a_send http://localhost:8081 "$a2a_context" "$a2a_task_id" "ja")"
+a2a_booking="$(a2a_send http://localhost:9081 "$a2a_context" "$a2a_task_id" "ja")"
 assert_json_equals "$a2a_booking" "task.status.state" "TASK_STATE_COMPLETED"
 assert_contains "$a2a_booking" "DEN-PROV-A-DPA-1"
 log "A2A-Task direkt am Dentist-Agent bis zur Buchung abgeschlossen."
 
-dentist_conversation="$(post_json "http://localhost:8080/api/conversations")"
+dentist_conversation="$(post_json "http://localhost:9080/api/conversations")"
 assert_json_not_empty "$dentist_conversation" "conversationId"
 dentist_conversation_id="$(printf '%s' "$dentist_conversation" | json_get "conversationId")"
 check_sse_stream "$dentist_conversation_id"
 
-dentist_search="$(post_json "http://localhost:8080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"Morgen Zahnarzt in Berlin"}')"
+dentist_search="$(post_json "http://localhost:9080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"Morgen Zahnarzt in Berlin"}')"
 assert_json_equals "$dentist_search" "route" "dentist-agent-service"
 assert_json_equals "$dentist_search" "status" "ACTIVE"
 assert_json_equals "$dentist_search" "workflowPhase" "SEARCH_RESULTS_READY"
 assert_contains "$dentist_search" "Praxisverbund Zahn"
 
-dentist_selection="$(post_json "http://localhost:8080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"1"}')"
+dentist_selection="$(post_json "http://localhost:9080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"1"}')"
 assert_json_equals "$dentist_selection" "workflowPhase" "AWAITING_CONFIRMATION"
 assert_contains "$dentist_selection" "vorgemerkt"
 
 # Another time of the same practice replaces the held one; nothing is booked yet
-dentist_change="$(post_json "http://localhost:8080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"lieber 09:50"}')"
+dentist_change="$(post_json "http://localhost:9080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"lieber 09:50"}')"
 assert_json_equals "$dentist_change" "workflowPhase" "AWAITING_CONFIRMATION"
 assert_contains "$dentist_change" "DPA-2"
 
-dentist_booking="$(post_json "http://localhost:8080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"ja"}')"
+dentist_booking="$(post_json "http://localhost:9080/api/conversations/$dentist_conversation_id/messages" '{"userMessage":"ja"}')"
 assert_json_equals "$dentist_booking" "status" "COMPLETED"
 assert_json_equals "$dentist_booking" "workflowPhase" "BOOKED"
 assert_contains "$dentist_booking" "DEN-PROV-A-DPA-2"
 log "Dentist-Flow erfolgreich gebucht."
 
-ophthalmologist_conversation="$(post_json "http://localhost:8080/api/conversations")"
+ophthalmologist_conversation="$(post_json "http://localhost:9080/api/conversations")"
 assert_json_not_empty "$ophthalmologist_conversation" "conversationId"
 ophthalmologist_conversation_id="$(printf '%s' "$ophthalmologist_conversation" | json_get "conversationId")"
 
-ophthalmologist_search="$(post_json "http://localhost:8080/api/conversations/$ophthalmologist_conversation_id/messages" '{"userMessage":"Morgen Augenarzt in Berlin"}')"
+ophthalmologist_search="$(post_json "http://localhost:9080/api/conversations/$ophthalmologist_conversation_id/messages" '{"userMessage":"Morgen Augenarzt in Berlin"}')"
 assert_json_equals "$ophthalmologist_search" "route" "ophthalmologist-agent-service"
 assert_json_equals "$ophthalmologist_search" "status" "ACTIVE"
 assert_json_equals "$ophthalmologist_search" "workflowPhase" "SEARCH_RESULTS_READY"
 assert_contains "$ophthalmologist_search" "Augenzentrum"
 
-ophthalmologist_selection="$(post_json "http://localhost:8080/api/conversations/$ophthalmologist_conversation_id/messages" '{"userMessage":"1"}')"
+ophthalmologist_selection="$(post_json "http://localhost:9080/api/conversations/$ophthalmologist_conversation_id/messages" '{"userMessage":"1"}')"
 assert_json_equals "$ophthalmologist_selection" "workflowPhase" "AWAITING_CONFIRMATION"
 assert_contains "$ophthalmologist_selection" "vorgemerkt"
 
-ophthalmologist_booking="$(post_json "http://localhost:8080/api/conversations/$ophthalmologist_conversation_id/messages" '{"userMessage":"ja"}')"
+ophthalmologist_booking="$(post_json "http://localhost:9080/api/conversations/$ophthalmologist_conversation_id/messages" '{"userMessage":"ja"}')"
 assert_json_equals "$ophthalmologist_booking" "status" "COMPLETED"
 assert_json_equals "$ophthalmologist_booking" "workflowPhase" "BOOKED"
 assert_contains "$ophthalmologist_booking" "OPH-PROV-A-OPA-1"

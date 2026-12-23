@@ -65,11 +65,11 @@ Logs und Prozess-IDs liegen in `.demo/`.
 
 | Dienst | Port |
 |---|---|
-| `orchestrator` | 8080 |
-| `dentist-agent` | 8081 |
-| `ophthalmologist-agent` | 8082 |
-| `dentist-provider-a`, `dentist-provider-b` | 8093, 8094 |
-| `ophthalmologist-provider-a`, `ophthalmologist-provider-b` | 8095, 8096 |
+| `orchestrator` | 9080 |
+| `dentist-agent` | 9081 |
+| `ophthalmologist-agent` | 9082 |
+| `dentist-provider-a`, `dentist-provider-b` | 9093, 9094 |
+| `ophthalmologist-provider-a`, `ophthalmologist-provider-b` | 9095, 9096 |
 | `postgres` | 5432 |
 
 ### Einen einzelnen Dienst neu starten
@@ -148,11 +148,11 @@ Das Skript spricht nacheinander den Orchestrator, beide Fachagenten und alle vie
 Eine Unterhaltung anlegen, dann mit ihrer `conversationId` Nachrichten schicken:
 
 ```bash
-curl -sS -X POST http://localhost:8080/api/conversations
+curl -sS -X POST http://localhost:9080/api/conversations
 ```
 
 ```bash
-curl -sS -X POST http://localhost:8080/api/conversations/<conversationId>/messages \
+curl -sS -X POST http://localhost:9080/api/conversations/<conversationId>/messages \
   -H 'Content-Type: application/json' \
   -d '{"userMessage":"Ich brauche morgen einen Zahnarzttermin in Berlin"}'
 ```
@@ -162,7 +162,7 @@ curl -sS -X POST http://localhost:8080/api/conversations/<conversationId>/messag
 Mit **SSE** (Server-Sent Events) schickt der Server Ereignisse über eine offene Verbindung. So lässt sich eine Unterhaltung in einem zweiten Terminal mitlesen, bis man mit Strg+C abbricht:
 
 ```bash
-curl -N http://localhost:8080/api/conversations/<conversationId>/events
+curl -N http://localhost:9080/api/conversations/<conversationId>/events
 ```
 
 ### MCP am Orchestrator
@@ -214,17 +214,17 @@ Wie man den Dialog bis zur Buchung fortsetzt, steht unter [Ein Dialog ist ein Ta
 Bequemer für längere Dialoge ist der Playground. Er merkt sich den Task und fragt nach der nächsten Eingabe:
 
 ```bash
-java -jar a2a-playground/target/a2a-playground-0.1.0-SNAPSHOT.jar --agent-url=http://localhost:8081
+java -jar a2a-playground/target/a2a-playground-0.1.0-SNAPSHOT.jar --agent-url=http://localhost:9081
 ```
 
 ### MCP an den Anbietern
 
 ```bash
-bash scripts/mcp-curl-demo.sh --url http://localhost:8093/mcp list-tools
+bash scripts/mcp-curl-demo.sh --url http://localhost:9093/mcp list-tools
 ```
 
 ```bash
-bash scripts/mcp-curl-demo.sh --url http://localhost:8093/mcp call-tool \
+bash scripts/mcp-curl-demo.sh --url http://localhost:9093/mcp call-tool \
   --tool search_dentist_appointments \
   --arguments-json '{"city":"Berlin","appointmentDate":"2027-01-15"}'
 ```

@@ -17,13 +17,13 @@ READY_TIMEOUT_SECONDS=120
 STOP_TIMEOUT_SECONDS=20
 
 # name|modul|port|bereit-prüfung|argumente
-SERVICES="dentist-provider-a|provider-mcp-mock|8093|mcp|--spring.profiles.active=dentist-a
-dentist-provider-b|provider-mcp-mock|8094|mcp|--spring.profiles.active=dentist-b
-ophthalmologist-provider-a|provider-mcp-mock|8095|mcp|--spring.profiles.active=ophthalmologist-a
-ophthalmologist-provider-b|provider-mcp-mock|8096|mcp|--spring.profiles.active=ophthalmologist-b
-dentist-agent|dentist-agent-service|8081|card|
-ophthalmologist-agent|ophthalmologist-agent-service|8082|card|
-orchestrator|orchestrator-service|8080|health|"
+SERVICES="dentist-provider-a|provider-mcp-mock|9093|mcp|--spring.profiles.active=dentist-a
+dentist-provider-b|provider-mcp-mock|9094|mcp|--spring.profiles.active=dentist-b
+ophthalmologist-provider-a|provider-mcp-mock|9095|mcp|--spring.profiles.active=ophthalmologist-a
+ophthalmologist-provider-b|provider-mcp-mock|9096|mcp|--spring.profiles.active=ophthalmologist-b
+dentist-agent|dentist-agent-service|9081|card|
+ophthalmologist-agent|ophthalmologist-agent-service|9082|card|
+orchestrator|orchestrator-service|9080|health|"
 
 log() {
   printf '[demo] %s\n' "$*"
@@ -234,8 +234,8 @@ cmd_start() {
   await_ready
   trap - INT TERM
   log "Der Stack ist bereit."
-  log "MCP:  http://localhost:8080/mcp (zum Beispiel in Claude Desktop oder MCPJam)"
-  log "REST: http://localhost:8080/api/conversations"
+  log "MCP:  http://localhost:9080/mcp (zum Beispiel in Claude Desktop oder MCPJam)"
+  log "REST: http://localhost:9080/api/conversations"
   log "Logs: $STATE_DIR"
   log "Stoppen: bash scripts/demo-stack.sh stop"
 }

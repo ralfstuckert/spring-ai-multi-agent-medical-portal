@@ -5,8 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 @ConfigurationProperties("app.orchestrator")
 data class OrchestratorProperties(
     val agentBaseUrls: List<String> = listOf(
-        "http://localhost:8081",
-        "http://localhost:8082",
+        "http://localhost:9081",
+        "http://localhost:9082",
     ),
     val mcpAllowedOriginPatterns: List<String> = listOf(
         "https://chatgpt.com",

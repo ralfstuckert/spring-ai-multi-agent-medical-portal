@@ -51,7 +51,7 @@ Gekürzt sieht sie so aus:
     "extensions": [{ "uri": "https://a2ui.org/a2a-extension/a2ui/v1.0", "required": false }]
   },
   "supportedInterfaces": [
-    { "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0", "url": "http://localhost:8081" }
+    { "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0", "url": "http://localhost:9081" }
   ]
 }
 ```

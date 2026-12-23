@@ -18,7 +18,7 @@ Claude Desktop startet MCP-Server als lokale Programme, das Portal ist aber übe
   "mcpServers": {
     "medical-portal": {
       "command": "npx",
-      "args": ["-y", "mcp-remote@0.19.0", "http://localhost:8080/mcp"]
+      "args": ["-y", "mcp-remote@0.19.0", "http://localhost:9080/mcp"]
     }
   }
 }
@@ -132,7 +132,7 @@ npx -y @mcpjam/inspector@3.33.0
 ```
 
 1. MCPJam öffnet sich im Browser. Sonst den ganzen Link aus der Ausgabe öffnen, denn er enthält ein Token für die Anmeldung.
-2. Unter „Connect“ den Server `http://localhost:8080/mcp` verbinden.
+2. Unter „Connect“ den Server `http://localhost:9080/mcp` verbinden.
 3. Im „Playground“ den Ablauf durchspielen.
 
 Zwei Eigenheiten von MCPJam 3.33.0: Das Modell erfährt nichts von Klicks und fragt danach womöglich erneut nach einer Auswahl. Außerdem spielt MCPJam jede Nachricht in mehreren nachgeahmten Hosts gleichzeitig ab.
