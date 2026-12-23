@@ -8,6 +8,10 @@ spring:
     default-schema: ophthalmologist
     enabled: true
     schemas: ophthalmologist
+  ai:
+    openai:
+      # No test calls the model; without a value the context needs OPENAI_API_KEY
+      api-key: test
 
 app:
   specialist:

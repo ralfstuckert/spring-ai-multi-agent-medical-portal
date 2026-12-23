@@ -115,7 +115,7 @@ Die persistierenden Services verwenden standardmäßig:
 - `OPHTHALMOLOGIST_DB_URL`
 - die jeweiligen `*_DB_USERNAME`- und `*_DB_PASSWORD`-Varianten
 
-Für echte Orchestrator-Routing-Entscheidungen wird zusätzlich ein `OPENAI_API_KEY` benötigt.
+Orchestrator und Fachagenten brauchen einen `OPENAI_API_KEY`: Der Orchestrator wählt mit einem Sprachmodell den Fachagenten, der Fachagent liest damit Stadt und Datum aus der Nachricht. Auswahl und Buchung laufen nach festen Regeln, ohne Modell. Ohne Schlüssel starten die Fachagenten, können aber nicht suchen.
 
 ## Lokaler Start
 
@@ -345,7 +345,7 @@ Beide Fachagenten liefern eine Agent-Card nach A2A 1.0 unter `/.well-known/agent
 
 Eine Nachricht ohne `taskId` beginnt einen neuen Task. Wartet er auf eine Antwort, geht die nächste Nachricht mit seiner ID an den Agenten:
 
-Für direkte A2A-Checks eignet sich [scripts/a2a-curl-demo.sh](scripts/a2a-curl-demo.sh):
+Für direkte A2A-Checks eignet sich [scripts/a2a-curl-demo.sh](scripts/a2a-curl-demo.sh). Auch ohne Orchestrator braucht der Fachagent für die Suche einen `OPENAI_API_KEY`:
 
 ```bash
 bash scripts/a2a-curl-demo.sh dentist-card

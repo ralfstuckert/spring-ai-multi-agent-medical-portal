@@ -101,7 +101,7 @@ check_preconditions() {
   for command in docker java curl lsof mvn; do
     command -v "$command" >/dev/null 2>&1 || fail "Benötigtes Kommando fehlt: $command"
   done
-  [[ -n "${OPENAI_API_KEY:-}" ]] || fail "Umgebungsvariable OPENAI_API_KEY fehlt; der Orchestrator braucht sie für das Routing."
+  [[ -n "${OPENAI_API_KEY:-}" ]] || fail "Umgebungsvariable OPENAI_API_KEY fehlt; Orchestrator und Fachagenten brauchen sie für das Sprachmodell."
   any_running && fail "Der Stack läuft schon. Zustand: bash scripts/demo-stack.sh status"
   while IFS= read -r line; do
     port="$(field "$line" 3)"

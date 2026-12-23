@@ -13,6 +13,14 @@ spring:
     default-schema: dentist
     locations: classpath:db/migration
     schemas: dentist
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:disabled}
+      timeout: 10s
+      max-retries: 1
+      chat:
+        options:
+          model: gpt-5-mini
 
 management:
   endpoints:

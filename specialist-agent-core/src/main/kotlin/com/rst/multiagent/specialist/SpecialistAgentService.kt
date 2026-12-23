@@ -17,6 +17,7 @@ import org.springframework.ai.agent.graph.GraphAgent
 import org.springframework.ai.agent.graph.graphAgent
 import org.springframework.core.ParameterizedTypeReference
 import org.springframework.stereotype.Service
+import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.CompletableFuture
@@ -42,6 +43,8 @@ data class DialogState(
     val surface: Boolean = false,
     /** Heading of the surface, if not the reply leads it. */
     val heading: String? = null,
+    /** Asks for city or date in other words than usual, like after a date that is over. */
+    val prompt: String? = null,
 )
 
 /**
@@ -63,6 +66,8 @@ class SpecialistAgentService(
     private val properties: SpecialistAgentProperties,
     providerCatalog: ProviderCatalog,
     private val checkpointStore: CheckpointStore,
+    private val searchRequestReader: SearchRequestReader,
+    private val clock: Clock,
 ) {
     private val providerClients = providerCatalog.clients.sortedBy { it.providerId }
 
@@ -76,7 +81,7 @@ class SpecialistAgentService(
 
         val empfangen = node<List<Part<*>>, DialogState>("empfangen") { parts -> received(SpecialistSession(), parts) }
         val erfassen = node<DialogState, DialogState>("erfassen") { state ->
-            state.copy(session = state.session.enrichWith(state.message), reply = null)
+            state.withSearchDetails().copy(reply = null)
         }
         val buchen = node<DialogState, DialogState>("buchen") { state -> book(state.session).copy(surface = state.surface) }
         val bestaetigen = node<DialogState, DialogState>("bestaetigen") { state ->
@@ -86,7 +91,7 @@ class SpecialistAgentService(
             handleSelection(state.message, state.session).copy(surface = state.surface)
         }
         val nachfragen = node<DialogState, DialogState>("nachfragen") { state ->
-            reply(state.session, missingInputPrompt(state.session)).copy(surface = state.surface)
+            reply(state.session, state.prompt ?: missingInputPrompt(state.session)).copy(surface = state.surface)
         }
         val suchen = node<DialogState, DialogState>("suchen") { state -> runSearch(state.session).copy(surface = state.surface) }
         val warten = node<DialogState, DialogState>("warten") { state, ctx ->
@@ -140,7 +145,7 @@ class SpecialistAgentService(
     private fun DialogState.isConfirmed(): Boolean {
         val held = session.selectedOption ?: return false
         val selection = AppointmentSelection.find(message, session.lastResults, held)
-        return AppointmentSelection.agreesTo(held, message, LocalDate.now()) && (selection == Selection.None || selection == Selection.Found(held))
+        return AppointmentSelection.agreesTo(held, message, LocalDate.now(clock)) && (selection == Selection.None || selection == Selection.Found(held))
     }
 
     private fun book(session: SpecialistSession): DialogState {
@@ -263,22 +268,25 @@ class SpecialistAgentService(
         return "Mir fehlen noch: ${missing.joinToString(", ")}. Formuliere zum Beispiel: \"Morgen ${properties.doctorLabel} in Berlin\"."
     }
 
-    private fun SpecialistSession.enrichWith(message: String): SpecialistSession {
-        val lowerCaseMessage = message.lowercase()
-        val cityMatch = Regex("in\\s+([A-Za-zÄÖÜäöüß ]+)", RegexOption.IGNORE_CASE).find(message)
-        val isoDate = Regex("(20\\d{2}-\\d{2}-\\d{2})").find(message)?.groupValues?.get(1)
-        val localDate = Regex("(\\d{1,2}\\.\\d{1,2}\\.\\d{4})").find(message)?.groupValues?.get(1)
-            ?.let { LocalDate.parse(it, DateTimeFormatter.ofPattern("d.M.yyyy")).toString() }
-        val relativeDate = when {
-            lowerCaseMessage.contains("morgen") -> LocalDate.now().plusDays(1).toString()
-            lowerCaseMessage.contains("heute") -> LocalDate.now().toString()
-            else -> null
-        }
-
+    /**
+     * Reads what the search still needs from the message. Once both are known the search has
+     * run, and the rest of the dialog follows fixed rules, without a language model.
+     */
+    private fun DialogState.withSearchDetails(): DialogState {
+        val known = SearchDetails(session.city, session.appointmentDate?.let(LocalDate::parse))
+        if (known.city != null && known.date != null) return this
+        val today = LocalDate.now(clock)
+        val named = searchRequestReader.read(message, known, today)
+            ?: return copy(prompt = "Ich konnte deine Nachricht gerade nicht auswerten. Bitte schicke sie noch einmal.")
+        val date = named.date ?: known.date
+        val isOver = date != null && date < today
+        val updated = session.copy(
+            city = named.city ?: known.city,
+            appointmentDate = date?.takeUnless { isOver }?.toString(),
+        )
         return copy(
-            city = city ?: cityMatch?.groupValues?.get(1)?.trim(),
-            appointmentDate = appointmentDate ?: isoDate ?: localDate ?: relativeDate,
-            phase = if (phase == WorkflowPhase.ROUTING) WorkflowPhase.COLLECTING_REQUIREMENTS else phase,
+            session = updated,
+            prompt = if (isOver) "Der ${date?.format(DATE_FORMAT)} ist schon vorbei. ${missingInputPrompt(updated)}" else null,
         )
     }
 
@@ -327,6 +335,7 @@ class SpecialistAgentService(
     )
 
     private companion object {
+        val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
         val PARTS_TYPE = object : ParameterizedTypeReference<List<Part<*>>>() {}
     }
 }
