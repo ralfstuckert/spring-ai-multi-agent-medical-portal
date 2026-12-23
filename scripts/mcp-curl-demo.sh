@@ -45,10 +45,10 @@ Options:
 
 Examples:
   bash scripts/mcp-curl-demo.sh list-tools
-  bash scripts/mcp-curl-demo.sh call-tool --tool search_flights --arguments-json '{"origin":"Berlin","destination":"Wien","travelDate":"2026-03-23"}'
-  bash scripts/mcp-curl-demo.sh step --message "Ich brauche morgen einen Flug von Berlin nach Wien"
+  bash scripts/mcp-curl-demo.sh --url http://localhost:8093/mcp call-tool --tool search_dentist_appointments --arguments-json '{"city":"Berlin","appointmentDate":"2027-01-15"}'
+  bash scripts/mcp-curl-demo.sh step --message "Ich brauche morgen einen Zahnarzttermin in Berlin"
   bash scripts/mcp-curl-demo.sh state --conversation-id <conversation-id>
-  bash scripts/mcp-curl-demo.sh --url https://example.ngrok.app/mcp list-tools
+  bash scripts/mcp-curl-demo.sh --url http://localhost:8093/mcp list-tools
 EOF
 }
 
