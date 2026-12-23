@@ -90,6 +90,23 @@ Wechselt man in Claude Desktop den Chat und zurück, lädt der Host die App neu 
 - Beim Wechsel erfährt die App nicht, dass sie geschlossen wird.
 - Die Ansicht kann eingeklappt erscheinen. Der Host lädt die App dann erst beim Aufklappen. Warum sie manchmal eingeklappt ist, ist nicht belegt.
 
+## Termin in den Kalender
+
+Ein Versuch am 23.12.2026 mit Claude Desktop 19.56994.0 und einem erfundenen Termin:
+
+| Weg | Ergebnis |
+|---|---|
+| Download über den Host (`ui/download-file`, `.ics`) | abgelehnt mit `isError: true`, ohne Grund; keine Datei angekommen |
+| Download per Link in der App | keine Datei angekommen |
+| QR-Code mit ganzem Kalender (`VCALENDAR`) | Handy öffnet den Termin in Outlook |
+| QR-Code nur mit dem Termin (`VEVENT`) | Handy öffnet den Termin in Outlook |
+
+Warum der Host den Download ablehnt, ist nicht belegt. Geprüft ist nur ein Handy.
+
+Seitdem zeigt die Buchungsansicht einen QR-Code mit dem `VEVENT`. Der Fachagent erzeugt ihn als SVG und schickt ihn in der Komponente `Image` des Basis-Katalogs als `data:`-Adresse. Die App blieb dafür unverändert: Hier zahlt sich A2UI aus, weil der Agent seine Ansicht erweitern kann, ohne dass das Portal davon weiß. Die Oberfläche nach der Buchung wächst dadurch auf rund 17.000 Zeichen, fast alles davon ist das Bild. Es liegt nur in `_meta`, das Modell sieht es nicht.
+
+Im ersten Durchlauf in Claude Desktop erschien der QR-Code und blieb nach einem Chatwechsel stehen. Die Uhrzeit stimmte aber nicht: Sie stand in UTC im Code, und Outlook trug den Termin um 11:00 als „10:00 (GMT)“ ein. Seitdem steht die Ortszeit ohne Zeitzone im Code, und im zweiten Durchlauf stimmte die Uhrzeit. Der Ort zeigte noch einen Rückstrich vor dem Komma, weil das Handy die Maskierung aus RFC 5545 nicht auflöst. Der Eintrag verzichtet deshalb auf solche Zeichen. Danach war der Eintrag im Kalender richtig.
+
 ## Umfang im Modellkontext
 
 Bis zu Phase 7 lagen die A2UI-Nachrichten als Ressource im `content` des Tool-Ergebnisses. Hosts gaben sie an das Modell und belasteten damit den Kontext. Gemessen beim Zahnarztdialog (Zeichen):

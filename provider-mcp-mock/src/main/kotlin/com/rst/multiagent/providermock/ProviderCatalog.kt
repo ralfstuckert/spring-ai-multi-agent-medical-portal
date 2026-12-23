@@ -27,12 +27,14 @@ data class ProviderProperties(
     }
 }
 
-/** The city of the search is added to [title]. */
+/** The city of the search is added to [title] and [address]. */
 data class ProviderPractice(
     val id: String,
     val title: String,
     val description: String,
     val priceLabel: String,
+    val address: String,
+    val durationMinutes: Int,
     val slots: List<ProviderSlot> = emptyList(),
 )
 
@@ -60,6 +62,8 @@ class ProviderCatalog(
                     providerName = properties.name,
                     specialty = properties.specialty,
                     practiceId = practice.id,
+                    address = "${practice.address}, $city",
+                    durationMinutes = practice.durationMinutes,
                 )
             }
         },

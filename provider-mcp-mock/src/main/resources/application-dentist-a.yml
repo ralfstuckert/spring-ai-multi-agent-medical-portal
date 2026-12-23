@@ -23,6 +23,8 @@ app:
         title: Praxis Mitte
         description: Kontrolltermin mit kurzer Wartezeit
         price-label: Kasse
+        address: Musterstraße 12
+        duration-minutes: 30
         slots:
           - id: DPA-1
             time: "09:10"
@@ -36,6 +38,8 @@ app:
         title: Praxis Spreebogen
         description: Nachmittagstermin mit digitalem Röntgen
         price-label: Kasse/Privat
+        address: Beispielufer 4
+        duration-minutes: 45
         slots:
           - id: DPA-5
             time: "13:40"

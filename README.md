@@ -174,7 +174,8 @@ Findet Claude Desktop `npx` nicht, den vollen Pfad eintragen, etwa `/opt/homebre
 3. In einer Karte eine Zeit anklicken, etwa 09:10 bei „Praxis Mitte Berlin“.
    Die App schickt den Klick per `conversation_action` am Modell vorbei an den Zahnarzt-Agenten. Dieselbe Ansicht zeigt ohne Modellrunde den vorgemerkten Termin mit „Termin buchen“ und „Andere Praxis“.
    Unter „Andere Zeiten“ stehen die übrigen Zeiten der Praxis; ein Klick darauf wechselt den Termin. „Andere Praxis“ führt zurück zu allen Karten.
-4. „Termin buchen“ klicken. Dieselbe Ansicht zeigt die Buchungsreferenz.
+4. „Termin buchen“ klicken. Dieselbe Ansicht zeigt Praxis, Zeit, Adresse und Buchungsreferenz.
+   Der QR-Code darunter enthält den Termin selbst. Mit der Handykamera gescannt, bietet das Handy ihn für den Kalender an, ohne Verbindung zum Portal. Adresse und Dauer sind erfunden.
 5. Schreiben: „Danke. Ich brauche außerdem einen Augenarzttermin in Berlin, auch morgen.“
    Claude kennt die Zahnarztbuchung aus dem Modellkontext, den die App nach jedem Klick meldet. Der Orchestrator wechselt zum Augenarzt-Agenten, eine neue Ansicht zeigt dessen Praxen und Zeiten.
 6. Zum Schluss `bash scripts/demo-stack.sh stop`.

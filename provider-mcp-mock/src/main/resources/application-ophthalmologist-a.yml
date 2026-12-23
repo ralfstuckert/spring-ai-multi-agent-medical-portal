@@ -23,6 +23,8 @@ app:
         title: Augenzentrum
         description: Sehtest und Vorsorgeuntersuchung
         price-label: Kasse
+        address: Musterweg 8
+        duration-minutes: 30
         slots:
           - id: OPA-1
             time: "08:30"
@@ -36,6 +38,8 @@ app:
         title: Vision Care
         description: Nachmittagstermin mit OCT-Option
         price-label: Kasse/Privat
+        address: Beispielstraße 61
+        duration-minutes: 40
         slots:
           - id: OPA-5
             time: "14:20"

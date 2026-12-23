@@ -119,7 +119,11 @@ class SpecialistAgentService(
 
     /** The A2UI surface of the reply, one per task, if the sender renders surfaces. */
     private fun surface(state: DialogState, runId: String): List<Map<String, Any?>> =
-        if (state.surface) AppointmentSurface.messages("appointment-$runId", checkNotNull(state.reply)) else emptyList()
+        if (state.surface) {
+            AppointmentSurface.messages("appointment-$runId", checkNotNull(state.reply), "${properties.doctorLabel}termin")
+        } else {
+            emptyList()
+        }
 
     private fun SpecialistSession.isAwaitingConfirmation() = phase == WorkflowPhase.AWAITING_CONFIRMATION
 

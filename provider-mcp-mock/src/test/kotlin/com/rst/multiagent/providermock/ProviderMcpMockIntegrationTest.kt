@@ -52,6 +52,8 @@ class ProviderMcpMockIntegrationTest {
                 assertEquals(2, practices.size)
                 assertTrue(practices.keys.none(String::isBlank))
                 assertTrue(practices.values.all { it.size in 3..4 && it.map { slot -> slot.title }.toSet().size == 1 })
+                assertTrue(search.options.all { it.address.endsWith(", Berlin") && it.address.length > ", Berlin".length })
+                assertTrue(search.options.all { checkNotNull(it.durationMinutes) > 0 })
                 assertEquals(optionId, search.options.first().id)
                 assertEquals("2026-03-23 $time", search.options.first().start)
                 assertEquals(providerId, search.options.first().providerId)
