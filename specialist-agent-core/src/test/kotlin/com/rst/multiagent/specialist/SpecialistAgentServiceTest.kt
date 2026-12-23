@@ -171,6 +171,9 @@ class SpecialistAgentServiceTest {
             nein                            |     | Alles klar.
             ja, ach nein, doch nicht        |     | Alles klar.
             lieber im Januar                | X-1 | Bitte bestätige
+            ja, aber lieber im Januar       | X-1 | Ich habe noch nichts gebucht. Vorgemerkt ist Praxis Eins am 15.01.2027, 09:10 Uhr.
+            ja, am 27.1. um 09:10           | X-1 | Ich habe noch nichts gebucht.
+            ja, aber die Praxis ist weit    | X-1 | Ich habe noch nichts gebucht.
             vielleicht                      | X-1 | Bitte bestätige""",
     )
     fun `changes, keeps or drops the held option without booking`(message: String, held: String?, answer: String) {
@@ -199,7 +202,7 @@ class SpecialistAgentServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["ja", "Ja!", "jawohl", "bitte buchen", "Bestätige ich", "confirm", "mach das", "ja, den um 09:10", "ja, X-1", "ja, die 1"])
+    @ValueSource(strings = ["ja", "Ja!", "jawohl", "bitte buchen", "Bestätige ich", "confirm", "mach das", "ja, den um 09:10", "ja, X-1", "ja, die 1", "ja doch", "ja, am 15.1.", "ja, am Freitag um 09:10"])
     fun `books the held option once the patient agrees`(message: String) {
         val clients = practices()
         val client = TaskClient { newService(store = it, clients = clients) }
@@ -208,6 +211,19 @@ class SpecialistAgentServiceTest {
 
         assertEquals("BOOK-X-1", client.say(message).booking?.reference)
         assertEquals(listOf("X-1"), clients.flatMap { it.booked })
+    }
+
+    @Test
+    fun `books after asking back`() {
+        val clients = practices()
+        val client = TaskClient { newService(store = it, clients = clients) }
+        client.say("2027-01-15 Zahnarzt in Berlin")
+        client.say("1")
+
+        val question = client.say("ja, aber lieber im Januar")
+        assertEquals(1, question.assistantMessage.lines().size)
+        assertTrue(clients.all { it.booked.isEmpty() })
+        assertEquals("BOOK-X-1", client.say("ja").booking?.reference)
     }
 
     @Test

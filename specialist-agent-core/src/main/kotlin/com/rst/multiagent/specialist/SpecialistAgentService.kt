@@ -140,7 +140,7 @@ class SpecialistAgentService(
     private fun DialogState.isConfirmed(): Boolean {
         val held = session.selectedOption ?: return false
         val selection = AppointmentSelection.find(message, session.lastResults, held)
-        return AppointmentSelection.isConfirmation(message) && (selection == Selection.None || selection == Selection.Found(held))
+        return AppointmentSelection.agreesTo(held, message, LocalDate.now()) && (selection == Selection.None || selection == Selection.Found(held))
     }
 
     private fun book(session: SpecialistSession): DialogState {
@@ -170,6 +170,12 @@ class SpecialistAgentService(
             AppointmentSelection.isDecline(message) -> reply(
                 session.copy(selectedOption = null, phase = WorkflowPhase.SEARCH_RESULTS_READY),
                 "Alles klar. Wähle einfach einen anderen Termin:\n${session.lastResults.renderForAgent()}",
+            )
+            // Agreed, but not to the held option as it is
+            held != null && AppointmentSelection.isConfirmation(message) -> reply(
+                session,
+                "Ich habe noch nichts gebucht. Vorgemerkt ist ${held.title} am ${held.displayStart()}. Soll es dabei bleiben? " +
+                    "Antworte mit \"ja\" oder \"nein\" oder nenne eine andere Zeit.",
             )
             else -> reply(session, "Bitte bestätige mit \"ja\", lehne mit \"nein\" ab oder nenne eine andere Zeit.")
         }
