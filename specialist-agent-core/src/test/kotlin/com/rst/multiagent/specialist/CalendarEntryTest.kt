@@ -86,8 +86,10 @@ class CalendarEntryTest {
     }
 
     @Test
-    fun `leads without an icon if the agent has none`() {
+    fun `leads without an icon and names no color if the agent has none`() {
         val components = booked(option())
+        val surface = AppointmentSurface.messages("s", AgentReply("Hallo", WorkflowState()), "Zahnarzt").single()["createSurface"] as Map<*, *>
+        assertTrue("metadata" !in surface)
 
         assertEquals("message", (components.getValue("root")["children"] as List<*>).first())
         assertTrue("specialty" !in components)

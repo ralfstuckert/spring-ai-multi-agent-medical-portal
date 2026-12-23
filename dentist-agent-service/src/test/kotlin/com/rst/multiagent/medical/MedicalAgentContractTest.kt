@@ -116,11 +116,12 @@ class DentistAgentContractTest(
             assertEquals(emptyList<Any>(), buttons(booking))
             assertTrue(texts(booking).any { "BOOK-DEN-B-1" in it })
 
-            // Every step names the specialty
+            // Every step names the specialty and its color
             listOf(missing, search, selection, unavailable, booking).forEach { task ->
                 val icon = components(task).single { it["id"] == "specialty" }
                 assertEquals(mapOf("label" to "Zahnarzt"), icon["accessibility"])
                 assertTrue(((icon["name"] as Map<*, *>)["svgPath"] as String).isNotBlank())
+                assertEquals(185, accentHue(task))
             }
         }
     }
@@ -170,6 +171,11 @@ class DentistAgentContractTest(
 
     private fun texts(task: Task): List<String> =
         components(task).filter { it["component"] == "Text" }.map { it["text"] as String }
+
+    private fun accentHue(task: Task): Int {
+        val extensions = (createSurface(task)["metadata"] as Map<*, *>)["extensions"] as Map<*, *>
+        return (extensions[A2ui.ACCENT_HUE] as Number).toInt()
+    }
 
     private fun heading(task: Task): String =
         components(task).single { it["id"] == "message" }["text"] as String

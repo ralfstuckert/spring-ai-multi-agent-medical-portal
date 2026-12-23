@@ -20,6 +20,12 @@ object A2ui {
     /** Metadata key of the message under which a client announces what it renders. */
     const val RENDERER_CAPABILITIES = "a2uiRendererCapabilities"
 
+    /**
+     * Extension in the metadata of a surface: the hue from 0 to 359 of the agent that sends it.
+     * A2UI 1.0 has no field for colors; the view of the portal derives its accent colors from it.
+     */
+    const val ACCENT_HUE = "portalAccentHue"
+
     private val PART_METADATA: Map<String, Any> = mapOf("mimeType" to MIME_TYPE)
 
     /** What an agent can render, for the A2UI extension in its card. */
