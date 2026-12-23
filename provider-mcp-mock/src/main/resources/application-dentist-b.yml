@@ -23,6 +23,8 @@ app:
         title: Dental Studio
         description: Termin mit Prophylaxeoption
         price-label: Privat
+        address: Musterallee 27
+        duration-minutes: 30
         slots:
           - id: DPB-1
             time: "10:20"
@@ -34,6 +36,8 @@ app:
         title: Zahnzentrum
         description: Später Termin mit kurzer Wartezeit
         price-label: Kasse/Privat
+        address: Beispielplatz 3
+        duration-minutes: 30
         slots:
           - id: DPB-4
             time: "16:30"

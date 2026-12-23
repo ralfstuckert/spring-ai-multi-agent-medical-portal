@@ -32,6 +32,7 @@
         <java.version>25</java.version>
         <spring-ai.version>2.1.1</spring-ai.version>
         <spring-ai-agent.version>0.8.1</spring-ai-agent.version>
+        <zxing.version>3.6.0</zxing.version>
         <a2a.sdk.version>1.4.0.Final</a2a.sdk.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>

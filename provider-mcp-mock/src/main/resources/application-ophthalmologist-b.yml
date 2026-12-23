@@ -23,6 +23,8 @@ app:
         title: Augenpraxis
         description: Termin für Routinekontrolle
         price-label: Privat
+        address: Musterring 19
+        duration-minutes: 20
         slots:
           - id: OPB-1
             time: "12:10"
@@ -34,6 +36,8 @@ app:
         title: Sehzentrum
         description: Später Termin mit kurzer Wartezeit
         price-label: Kasse/Privat
+        address: Beispielgasse 5
+        duration-minutes: 30
         slots:
           - id: OPB-4
             time: "17:10"

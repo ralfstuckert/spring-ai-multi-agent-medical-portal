@@ -14,10 +14,11 @@ import java.time.format.DateTimeFormatter
  */
 object AppointmentSurface {
 
-    fun messages(surfaceId: String, reply: AgentReply): List<Map<String, Any?>> {
+    /** [appointmentLabel] names the kind of appointment in the calendar entry, like `Zahnarzttermin`. */
+    fun messages(surfaceId: String, reply: AgentReply, appointmentLabel: String): List<Map<String, Any?>> {
         val components = Components()
         val body = when {
-            reply.workflowState.phase == WorkflowPhase.BOOKED && reply.booking != null -> listOf(components.booking(reply))
+            reply.workflowState.phase == WorkflowPhase.BOOKED && reply.booking != null -> listOf(components.booking(reply, appointmentLabel))
             reply.workflowState.phase == WorkflowPhase.AWAITING_CONFIRMATION -> components.confirmation(reply)
             reply.workflowState.phase == WorkflowPhase.SEARCH_RESULTS_READY && reply.recommendations.isNotEmpty() ->
                 reply.recommendations.byPractice().mapIndexed { index, practice -> components.practice(index, practice) }
@@ -105,8 +106,7 @@ object AppointmentSurface {
             }.chunked(SLOTS_PER_ROW).mapIndexed { index, row -> add("${id}_slots_${index + 1}", "Row", "children" to row) }
 
         fun confirmation(reply: AgentReply): List<String> {
-            val selected = reply.workflowState.context["selectedOptionId"]
-                ?.let { id -> reply.recommendations.firstOrNull { it.id == id } }
+            val selected = reply.selectedOption()
             if (selected == null) return listOf(decision())
             val otherTimes = reply.recommendations.filter { it.practiceKey() == selected.practiceKey() && it.id != selected.id }
             val timeOnly = (otherTimes + selected).sharedDate() != null
@@ -136,19 +136,48 @@ object AppointmentSurface {
             ),
         )
 
-        fun booking(reply: AgentReply): String {
+        fun booking(reply: AgentReply, appointmentLabel: String): String {
             val booking = checkNotNull(reply.booking)
+            val booked = reply.selectedOption()
+            val appointment = booked?.let {
+                listOfNotNull(
+                    text("booking_practice", it.title),
+                    text("booking_start", it.displayStart()),
+                    it.address.takeIf(String::isNotBlank)?.let { address -> text("booking_address", address) },
+                )
+            }.orEmpty()
+            val calendar = booked
+                ?.let { CalendarEntry.of(it, appointmentLabel, booking.reference) }
+                ?.let { entry -> calendar(booked, entry) }
+                .orEmpty()
             val info = add(
                 "booking_info",
                 "Column",
-                "children" to listOf(
-                    text("booking_title", "Termin gebucht"),
-                    text("booking_summary", booking.summary),
+                "children" to listOf(text("booking_title", "Termin gebucht")) + appointment + listOf(
+                    text("booking_summary", booking.summary, caption = true),
                     text("booking_reference", "Referenz: ${booking.reference}", caption = true),
-                ),
+                ) + calendar,
             )
             return add("booking", "Card", "child" to info)
         }
+
+        /** The calendar entry as QR code; its label names the appointment for those who cannot see it. */
+        private fun calendar(option: RecommendationOption, entry: String): List<String> = listOf(
+            text("booking_calendar", "Für den Kalender mit der Handykamera scannen:", caption = true),
+            add(
+                "booking_qr",
+                "Image",
+                "url" to QrCode.dataUrl(entry),
+                "accessibility" to mapOf(
+                    "label" to "QR-Code mit dem Termin: " +
+                        listOf(option.title, option.displayStart(), option.address).filter { it.isNotBlank() }.joinToString(", "),
+                ),
+            ),
+        )
+
+        /** The option that is held or booked. */
+        private fun AgentReply.selectedOption(): RecommendationOption? =
+            workflowState.context["selectedOptionId"]?.let { id -> recommendations.firstOrNull { it.id == id } }
 
         private fun joined(vararg details: String?) = details.filterNot { it.isNullOrBlank() }.joinToString(" · ")
 

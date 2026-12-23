@@ -11,6 +11,9 @@ data class RecommendationOption(
     val providerName: String = "",
     val specialty: String? = null,
     val practiceId: String = "",
+    val address: String = "",
+    /** Null if the provider does not name it. */
+    val durationMinutes: Int? = null,
 )
 
 data class BookingConfirmation(
