@@ -11,6 +11,12 @@ const A2UI_META_KEY = "org.a2ui/ui";
 /** Tool of the portal that takes a click of the patient; only the app may call it. */
 const ACTION_TOOL = "conversation_action";
 
+/** Tool of the portal that returns the current state of a conversation with its surface; only the app may call it. */
+const VIEW_TOOL = "conversation_view";
+
+/** After this time without an answer of the portal the view shows what the host passed. */
+const RESTORE_TIMEOUT_MS = 2000;
+
 type ToolResult = {
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
@@ -103,5 +109,31 @@ function show(surfaceId: string) {
   surfaceElement.replaceChildren(element);
 }
 
-app.ontoolresult = (params) => applyToolResult(params as ToolResult);
+/**
+ * The current state of the conversation, if the portal has one with a surface. A host may load
+ * the app again, for example after a change of the chat, and then passes the first result once
+ * more, whatever the patient has chosen since. The app cannot tell this from the first load.
+ */
+async function currentState(result: ToolResult): Promise<ToolResult | undefined> {
+  const id = result.structuredContent?.["conversationId"];
+  if (typeof id !== "string") {
+    return undefined;
+  }
+  try {
+    const current = (await app.callServerTool(
+      { name: VIEW_TOOL, arguments: { conversationId: id } },
+      { timeout: RESTORE_TIMEOUT_MS },
+    )) as ToolResult;
+    return !current.isError && a2uiMessages(current).length > 0 ? current : undefined;
+  } catch (error) {
+    console.warn("Current state not available", error);
+    return undefined;
+  }
+}
+
+// Shows nothing before the state is known: outdated times could be clicked
+app.ontoolresult = async (params) => {
+  const result = params as ToolResult;
+  applyToolResult((await currentState(result)) ?? result);
+};
 await app.connect();

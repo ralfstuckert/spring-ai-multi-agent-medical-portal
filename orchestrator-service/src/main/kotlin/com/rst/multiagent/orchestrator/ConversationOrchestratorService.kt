@@ -85,11 +85,13 @@ class ConversationOrchestratorService(
 
     /**
      * Passes a click on the surface of the assigned agent to that agent, without routing;
-     * the history shows the input the click stands for.
+     * the history shows the input the click stands for. After the booking a click changes
+     * nothing: an outdated view gets the booking to show.
      */
     fun click(conversationId: String, action: A2ui.Action, surfaceId: String?): StepOutcome {
         val existing = getConversation(conversationId)
         if (existing.status == ConversationStatus.CANCELLED) return StepOutcome(cancelledResult(existing))
+        if (existing.status == ConversationStatus.COMPLETED) return currentState(existing)
         val agentName = existing.route
             ?: throw IllegalArgumentException("Conversation $conversationId has no assigned agent yet")
 
@@ -100,6 +102,12 @@ class ConversationOrchestratorService(
             a2aAgentClient.sendAction(agentName, conversationId, action, surfaceId ?: "appointment-$waitingTask", waitingTask)
         }
     }
+
+    /** The state of the conversation and its last surface, for a view that is loaded again; changes nothing. */
+    fun view(conversationId: String): StepOutcome = currentState(getConversation(conversationId))
+
+    private fun currentState(snapshot: ConversationSnapshot) =
+        StepOutcome(stepResult(snapshot), conversationRepository.findSurface(snapshot.conversationId))
 
     private fun delegate(
         existing: ConversationSnapshot,
@@ -129,21 +137,24 @@ class ConversationOrchestratorService(
                 agentReply.assistantMessage,
             ),
         )
-        return StepOutcome(finish(snapshot), surface)
+        return StepOutcome(finish(snapshot, surface), surface)
     }
 
-    private fun finish(snapshot: ConversationSnapshot): ConversationStepResult {
-        conversationRepository.save(snapshot)
+    /** Without an answer of an agent [surface] is null: the last surface still fits the waiting dialog. */
+    private fun finish(snapshot: ConversationSnapshot, surface: List<Map<String, Any?>>? = null): ConversationStepResult {
+        conversationRepository.save(snapshot, surface)
         eventBus.publish(snapshot)
-        return ConversationStepResult(
-            conversationId = snapshot.conversationId,
-            status = snapshot.status,
-            route = snapshot.route,
-            workflowPhase = snapshot.workflowState.phase,
-            assistantMessage = snapshot.messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.text.orEmpty(),
-            knownFacts = snapshot.knownFacts,
-        )
+        return stepResult(snapshot)
     }
+
+    private fun stepResult(snapshot: ConversationSnapshot) = ConversationStepResult(
+        conversationId = snapshot.conversationId,
+        status = snapshot.status,
+        route = snapshot.route,
+        workflowPhase = snapshot.workflowState.phase,
+        assistantMessage = snapshot.messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.text.orEmpty(),
+        knownFacts = snapshot.knownFacts,
+    )
 
     private fun cancelledResult(existing: ConversationSnapshot) = ConversationStepResult(
         conversationId = existing.conversationId,

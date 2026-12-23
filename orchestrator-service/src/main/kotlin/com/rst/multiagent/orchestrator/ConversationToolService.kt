@@ -26,6 +26,9 @@ class ConversationToolService(
     fun conversation_action(conversationId: String, action: A2ui.Action, surfaceId: String?): StepOutcome =
         orchestratorService.click(conversationId, action, surfaceId)
 
+    fun conversation_view(conversationId: String): StepOutcome =
+        orchestratorService.view(conversationId)
+
     fun get_conversation_state(conversationId: String): ConversationSnapshot =
         orchestratorService.getConversation(conversationId)
 
@@ -104,6 +107,22 @@ class McpToolConfiguration {
                 ),
                 surfaceId = optionalStringArg(args, "surfaceId"),
             )
+        },
+        syncTool(
+            tool = tool(
+                name = "conversation_view",
+                title = "Conversation View",
+                description = "Read the current state of a conversation in the $portalName with its appointment view. Only the appointment view calls this tool, when the host loads it.",
+                properties = mapOf(
+                    "conversationId" to stringProperty("Conversation id in the $portalName."),
+                ),
+                required = listOf("conversationId"),
+                annotations = McpSchema.ToolAnnotations("Conversation View", true, false, true, false, false),
+                meta = McpAppSupport.toolMeta(visibility = listOf("app")),
+            ),
+            objectMapper = objectMapper,
+        ) { _, args ->
+            toolService.conversation_view(conversationId = requiredStringArg(args, "conversationId"))
         },
         syncTool(
             tool = tool(

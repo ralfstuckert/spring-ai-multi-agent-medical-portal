@@ -82,6 +82,14 @@ Einen Rückfall auf `ui/message` gibt es nicht. MCPJam kündigt den Modellkontex
 
 Die Lehre zum Transport: Was im `content` liegt, liest das Modell, die Zielgruppe `user` ändert daran in keinem geprüften Host etwas. Claude Desktop gibt eine eingebettete Ressource sogar nur dem Modell und der App einen Platzhalter. `_meta` geht in beiden Hosts an die App und nicht ans Modell. `_meta["org.a2ui/ui"].messages` ist zugleich der Weg, den die A2UI-Erweiterung für MCP bevorzugt. Das Portal schickt die Oberfläche deshalb nur dort.
 
+## Neuladen beim Chatwechsel
+
+Wechselt man in Claude Desktop den Chat und zurück, lädt der Host die App neu und gibt ihr wieder das erste Tool-Ergebnis. Die Ansicht zeigt dann die Suchergebnisse, auch wenn schon gebucht ist. Ein Versuch am 22.12.2026 mit Claude Desktop 19.56994.0 und zusätzlichem Logging hat das für beide Wechsel bestätigt. Die Buchung selbst ist nicht betroffen, sie steht im Portal.
+
+- Den Speicher für Ansichten aus dem MCP-Apps-SDK (`viewState`) bietet Claude Desktop der App nicht an. Das Portal speichert deshalb die letzte Oberfläche, und die App holt sie bei jedem Laden mit `conversation_view`. Im Durchlauf in Claude Desktop am 23.12.2026 blieben Vormerkung und Buchung nach dem Chatwechsel stehen.
+- Beim Wechsel erfährt die App nicht, dass sie geschlossen wird.
+- Die Ansicht kann eingeklappt erscheinen. Der Host lädt die App dann erst beim Aufklappen. Warum sie manchmal eingeklappt ist, ist nicht belegt.
+
 ## Umfang im Modellkontext
 
 Bis zu Phase 7 lagen die A2UI-Nachrichten als Ressource im `content` des Tool-Ergebnisses. Hosts gaben sie an das Modell und belasteten damit den Kontext. Gemessen beim Zahnarztdialog (Zeichen):
