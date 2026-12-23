@@ -2,28 +2,28 @@
 
 Diese Demo zeigt, wie mehrere KI-Agenten zusammenarbeiten und dabei **ihre eigene Oberfläche in den Chat mitbringen**. Ein Patient bucht in Claude Desktop einen Arzttermin. Die Terminansicht mit ihren Schaltflächen stammt vom zuständigen Fachagenten, nicht vom Chat-Programm und nicht vom Portal.
 
-<a href="docs/images/claude-desktop-zahnarzt.png"><img src="docs/images/claude-desktop-zahnarzt.png" width="520" alt="Claude Desktop zeigt zur Frage nach einem Zahnarzttermin die Terminansicht des Zahnarzt-Agenten"></a>
+<a href="docs/images/claude-desktop-zahnarzt.png"><img src="docs/images/claude-desktop-zahnarzt.png" width="600" alt="Claude Desktop zeigt zur Frage nach einem Zahnarzttermin die Terminansicht des Zahnarzt-Agenten"></a>
 
 ## Worum es geht
 
-![Claude Desktop spricht mit dem Orchestrator, dieser über A2A mit dem Zahnarzt-Agenten und dem Augenarzt-Agenten](docs/images/ueberblick.svg)
+<a href="docs/images/ueberblick.svg"><img src="docs/images/ueberblick.svg" width="600" alt="Claude Desktop ist über MCP mit dem Orchestrator verbunden, dieser über A2A mit Zahnarzt- und Augenarzt-Agent, und diese über MCP mit den Arztpraxen"></a>
 
 1. Der Patient schreibt im Chat, was er braucht.
 2. Der **Orchestrator** ist der einzige Eingang zum Portal. Er wählt mit einem Sprachmodell den passenden Fachagenten.
-3. Der **Fachagent** sucht bei zwei Anbietern nach Terminen und schickt mit der Antwort auch die Oberfläche.
+3. Der **Fachagent** fragt die Arztpraxen seines Fachgebiets nach freien Terminen und schickt mit der Antwort auch die Oberfläche.
 4. Der Patient wählt und bucht per Klick. Über die Buchung entscheiden feste Regeln, kein Sprachmodell.
 
 Drei offene Standards machen das möglich:
 
 | Standard | Aufgabe in der Demo |
 |---|---|
-| **MCP** (Model Context Protocol) | Bindet das Portal als Tool in Claude Desktop ein. Die Erweiterung MCP Apps zeigt dort die Terminansicht. |
+| **MCP** (Model Context Protocol) | Bindet das Portal als Tool in Claude Desktop ein und die Arztpraxen an die Fachagenten. Die Erweiterung MCP Apps zeigt die Terminansicht im Chat. |
 | **A2A** (Agent2Agent) | Darüber sprechen Orchestrator und Fachagenten miteinander. |
 | **A2UI** | Darin beschreibt ein Agent seine Oberfläche als Daten, ohne HTML und ohne Skripte. |
 
 **Lohnt sich der Aufwand?** Für zwei ähnliche Agenten wie hier ginge es einfacher, mit einer fest eingebauten Terminansicht. Das Muster zahlt sich aus, wenn viele Agenten oder Agenten anderer Teams eigene Oberflächen mitbringen.
 
-Ärzte, Praxen und Termine sind erfunden, die Anbieter sind Attrappen mit festen Daten.
+Ärzte, Praxen und Termine sind erfunden, die Anbindung der Arztpraxen ist eine Attrappe mit festen Daten.
 
 ## Schnellstart
 
