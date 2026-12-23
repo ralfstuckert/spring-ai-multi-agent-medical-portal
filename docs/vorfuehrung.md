@@ -59,7 +59,7 @@ Schreiben:
 
 Nach einigen Sekunden erscheint die Terminansicht mit einer Karte je Praxis und ihren freien Zeiten.
 
-![Claude Desktop mit der Frage und der Terminansicht des Zahnarzt-Agenten](images/claude-desktop-zahnarzt.png)
+<a href="images/claude-desktop-zahnarzt.png"><img src="images/claude-desktop-zahnarzt.png" width="520" alt="Claude Desktop mit der Frage und der Terminansicht des Zahnarzt-Agenten"></a>
 
 **Dazu sagen:** Der Orchestrator hat den Zahnarzt-Agenten ausgewählt und ihn über A2A angesprochen. Die Ansicht stammt vom Zahnarzt-Agenten, nicht von Claude und nicht vom Portal.
 
@@ -69,7 +69,7 @@ Lange Ansichten kürzt Claude Desktop. „Mehr anzeigen“ blendet den Rest ein.
 
 Bei „Praxis Mitte Berlin“ auf **09:10** klicken. Dieselbe Ansicht zeigt jetzt den vorgemerkten Termin.
 
-![Vorgemerkter Termin mit „Termin buchen“ und „Andere Praxis“](images/zahnarzt-vorgemerkt-hell.png)
+<a href="images/zahnarzt-vorgemerkt-hell.png"><img src="images/zahnarzt-vorgemerkt-hell.png" width="400" alt="Vorgemerkter Termin mit „Termin buchen“ und „Andere Praxis“"></a>
 
 **Dazu sagen:** Der Klick ging direkt an den Zahnarzt-Agenten, ohne Sprachmodell. Deshalb schreibt Claude auch nichts dazu.
 
@@ -79,7 +79,7 @@ Wer mag, wechselt unter „Andere Zeiten“ die Uhrzeit oder geht mit „Andere 
 
 **Termin buchen** anklicken. Die Ansicht zeigt Praxis, Zeit, Adresse und Buchungsreferenz.
 
-![Gebuchter Termin mit QR-Code](images/zahnarzt-gebucht-hell.png)
+<a href="images/zahnarzt-gebucht-hell.png"><img src="images/zahnarzt-gebucht-hell.png" width="400" alt="Gebuchter Termin mit QR-Code"></a>
 
 **Zum Mitmachen:** Der QR-Code enthält den Termin selbst. Wer ihn mit der Handykamera scannt, kann ihn in den Kalender übernehmen, ohne Verbindung zum Portal. Praxis und Adresse sind erfunden, den Eintrag also danach wieder löschen.
 
@@ -89,7 +89,7 @@ Im selben Chat schreiben:
 
 > Danke. Ich brauche außerdem einen Augenarzttermin in Berlin, auch morgen.
 
-![Augenarzttermine in Violett, darunter nennt Claude die Zahnarztbuchung](images/claude-desktop-zwei-fachgebiete.png)
+<a href="images/claude-desktop-zwei-fachgebiete.png"><img src="images/claude-desktop-zwei-fachgebiete.png" width="520" alt="Augenarzttermine in Violett, darunter nennt Claude die Zahnarztbuchung"></a>
 
 **Dazu sagen:** Jetzt antwortet ein anderer Agent, mit eigenem Icon und eigener Farbe. Am Portal musste dafür niemand etwas anpassen. Außerdem weiß Claude von der Zahnarztbuchung, obwohl sie per Klick zustande kam: Die Ansicht hat Claude den neuen Stand gemeldet.
 

@@ -7,7 +7,7 @@ Dieses Dokument erklärt die beiden Ideen, um die es in der Demo geht:
 
 Es richtet sich an Entwickler, die das Muster verstehen oder übernehmen wollen. Wie man die Demo startet, steht im [README](../README.md).
 
-![Zwei Fachagenten in einem Chat: Claude Desktop zeigt die Augenarzttermine und kennt die Zahnarztbuchung](images/claude-desktop-zwei-fachgebiete.png)
+<a href="images/claude-desktop-zwei-fachgebiete.png"><img src="images/claude-desktop-zwei-fachgebiete.png" width="520" alt="Zwei Fachagenten in einem Chat: Claude Desktop zeigt die Augenarzttermine und kennt die Zahnarztbuchung"></a>
 
 ## Wer macht was
 

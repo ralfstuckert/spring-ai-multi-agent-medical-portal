@@ -1,0 +1,22 @@
+...@stil
+vars: {
+  d2-config: {
+    layout-engine: elk
+    theme: 0
+    pad: 24
+  }
+}
+direction: right
+host: "Claude Desktop" {
+  class: gruppe
+  direction: down
+  chat: "Chat mit\nSprachmodell" {class: chat}
+  app: "Terminansicht\n(MCP App)" {class: ansicht}
+}
+o: "Orchestrator\nwählt den\nFachagenten" {class: portal}
+z: "Zahnarzt-Agent\nmit eigener Oberfläche" {class: agent}
+a: "Augenarzt-Agent\nmit eigener Oberfläche" {class: agent}
+host.chat <-> o: "Fragen" {class: hin}
+host.app <-> o: "Klicks" {class: hin}
+o <-> z: "A2A" {class: hin}
+o <-> a: "A2A" {class: hin}
