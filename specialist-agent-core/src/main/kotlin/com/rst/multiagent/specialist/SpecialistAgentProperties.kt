@@ -14,11 +14,14 @@ data class SpecialistAgentProperties(
     val publicBaseUrl: String? = null,
     /** Icon of the specialty in the appointment view, as SVG path on a grid of 24 by 24. */
     val iconPath: String? = null,
+    /** Hue of the specialty in the appointment view, from 0 to 359; without one the view uses its default. */
+    val accentHue: Int? = null,
 ) {
     init {
         require(databaseSchema.matches(Regex("[a-z_]+"))) {
             "app.specialist.database-schema may only contain lower case letters and underscores: $databaseSchema"
         }
+        require(accentHue == null || accentHue in 0..359) { "app.specialist.accent-hue must be from 0 to 359: $accentHue" }
     }
 }
 

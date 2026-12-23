@@ -128,6 +128,7 @@ class SpecialistAgentService(
                 properties.doctorLabel,
                 properties.iconPath,
                 state.heading,
+                properties.accentHue,
             )
         } else {
             emptyList()

@@ -4,6 +4,7 @@ import { MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog, setMarkdownRenderer } from "@a2ui/web_core/catalogs/basic/v1";
 // Registers the version-agnostic <a2ui-surface> element
 import "@a2ui/lit";
+import { accentHue } from "./accent";
 import { renderMarkdown } from "./markdown";
 
 /** Key of the A2UI messages in `_meta` of a tool result, as the A2UI extension for MCP names it. */
@@ -23,7 +24,7 @@ type ToolResult = {
   isError?: boolean;
   _meta?: Record<string, unknown>;
 };
-type A2uiMessage = { createSurface?: { surfaceId: string }; [key: string]: unknown };
+type A2uiMessage = { createSurface?: { surfaceId: string; metadata?: unknown }; [key: string]: unknown };
 
 const surfaceElement = document.getElementById("surface")!;
 const statusElement = document.getElementById("status")!;
@@ -101,8 +102,19 @@ function applyToolResult(result: ToolResult) {
     }
     processor.processMessages([message] as never);
     if (surfaceId) {
+      useAccent(accentHue(message.createSurface));
       show(surfaceId);
     }
+  }
+}
+
+/** Set at the root, where the color scheme derives its colors; without a hue its default applies. */
+function useAccent(hue: number | undefined) {
+  const style = document.documentElement.style;
+  if (hue === undefined) {
+    style.removeProperty("--portal-accent-hue");
+  } else {
+    style.setProperty("--portal-accent-hue", String(hue));
   }
 }
 

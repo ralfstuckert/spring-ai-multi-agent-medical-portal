@@ -15,5 +15,6 @@ app:
     specialty: dentist
     doctor-label: Zahnarzt
     icon-path: "M0 0h24v24H0z"
+    accent-hue: 185
     database-schema: dentist
     providers: []

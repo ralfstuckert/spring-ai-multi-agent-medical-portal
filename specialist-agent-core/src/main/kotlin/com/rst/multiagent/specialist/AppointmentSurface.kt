@@ -16,7 +16,7 @@ object AppointmentSurface {
 
     /**
      * [doctorLabel] names the specialty, like `Zahnarzt`, and [iconPath] draws it next to the
-     * heading. Without a [heading] the reply leads the surface.
+     * heading. Without a [heading] the reply leads the surface. [accentHue] colors it.
      */
     fun messages(
         surfaceId: String,
@@ -24,6 +24,7 @@ object AppointmentSurface {
         doctorLabel: String,
         iconPath: String? = null,
         heading: String? = null,
+        accentHue: Int? = null,
     ): List<Map<String, Any?>> {
         val components = Components()
         val body = when {
@@ -46,11 +47,12 @@ object AppointmentSurface {
         return listOf(
             mapOf(
                 "version" to A2ui.VERSION,
-                "createSurface" to mapOf(
-                    "surfaceId" to surfaceId,
-                    "catalogId" to A2ui.BASIC_CATALOG_ID,
-                    "components" to components.all,
-                ),
+                "createSurface" to buildMap {
+                    put("surfaceId", surfaceId)
+                    put("catalogId", A2ui.BASIC_CATALOG_ID)
+                    put("components", components.all)
+                    accentHue?.let { put("metadata", mapOf("extensions" to mapOf(A2ui.ACCENT_HUE to it))) }
+                },
             ),
         )
     }

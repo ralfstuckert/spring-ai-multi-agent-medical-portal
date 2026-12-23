@@ -227,6 +227,12 @@ class SpecialistAgentServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = [-1, 360])
+    fun `rejects a hue outside of the color circle`(hue: Int) {
+        assertThrows<IllegalArgumentException> { properties("dentist", "Zahnarzt").copy(accentHue = hue) }
+    }
+
     private fun newService(
         specialty: String = "dentist",
         doctorLabel: String = "Zahnarzt",
