@@ -2,7 +2,7 @@
 
 Diese Demo zeigt, wie mehrere KI-Agenten zusammenarbeiten und dabei **ihre eigene Oberfläche in den Chat mitbringen**. Ein Patient bucht in Claude Desktop einen Arzttermin. Die Terminansicht mit ihren Schaltflächen stammt vom zuständigen Fachagenten, nicht vom Chat-Programm und nicht vom Portal.
 
-<a href="docs/images/claude-desktop-zahnarzt.png"><img src="docs/images/claude-desktop-zahnarzt.png" width="600" alt="Claude Desktop zeigt zur Frage nach einem Zahnarzttermin die Terminansicht des Zahnarzt-Agenten"></a>
+<a href="docs/images/claude-desktop-zahnarzt.png"><img src="docs/images/claude-desktop-zahnarzt.png" width="800" alt="Claude Desktop zeigt zur Frage nach einem Zahnarzttermin die Terminansicht des Zahnarzt-Agenten"></a>
 
 ## Worum es geht
 
