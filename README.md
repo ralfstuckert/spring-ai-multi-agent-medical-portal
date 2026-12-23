@@ -33,7 +33,7 @@ flowchart LR
     OphAgent --> PgOph[("Postgres schema ophthalmologist")]
 ```
 
-Die aktuelle Zielarchitektur ist in [docs/medical-services-portal-architecture-plan.md](docs/medical-services-portal-architecture-plan.md) beschrieben. Die Mermaid-Quelle liegt in [docs/medical-portal-architecture.mmd](docs/medical-portal-architecture.mmd). Die älteren Architekturpläne bleiben bewusst als historische Referenz erhalten.
+Wie Orchestrator und Fachagenten zusammenarbeiten und wie die Terminansicht in den Chat kommt, erklärt [docs/a2a-und-a2ui.md](docs/a2a-und-a2ui.md).
 
 ## Überblick
 
