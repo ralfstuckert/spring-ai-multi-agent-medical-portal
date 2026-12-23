@@ -14,8 +14,15 @@ import org.springframework.stereotype.Repository
 import java.sql.ResultSet
 
 interface ConversationRepository {
-    fun save(snapshot: ConversationSnapshot): ConversationSnapshot
+    /** Saves the conversation; [surface] replaces the stored A2UI surface, null keeps it. */
+    fun save(snapshot: ConversationSnapshot, surface: List<Map<String, Any?>>? = null): ConversationSnapshot
     fun findById(conversationId: String): ConversationSnapshot?
+
+    /**
+     * The last A2UI surface of the assigned agent, empty if there is none. Apart from the
+     * snapshot, which goes to REST clients and the model.
+     */
+    fun findSurface(conversationId: String): List<Map<String, Any?>>
 }
 
 @Repository
@@ -25,7 +32,7 @@ class JdbcConversationRepository(
 
     private val objectMapper = jacksonObjectMapper().registerModule(JavaTimeModule())
 
-    override fun save(snapshot: ConversationSnapshot): ConversationSnapshot {
+    override fun save(snapshot: ConversationSnapshot, surface: List<Map<String, Any?>>?): ConversationSnapshot {
         val params = mapOf(
             "conversationId" to snapshot.conversationId,
             "status" to snapshot.status.name,
@@ -34,6 +41,7 @@ class JdbcConversationRepository(
             "workflowContext" to objectMapper.writeValueAsString(snapshot.workflowState.context),
             "knownFacts" to objectMapper.writeValueAsString(snapshot.knownFacts),
             "messages" to objectMapper.writeValueAsString(snapshot.messages),
+            "surface" to surface?.let(objectMapper::writeValueAsString),
         )
 
         val updated = jdbcClient.sql(
@@ -45,6 +53,7 @@ class JdbcConversationRepository(
                 workflow_context = :workflowContext,
                 known_facts = :knownFacts,
                 messages = :messages,
+                surface = COALESCE(CAST(:surface AS TEXT), surface),
                 updated_at = CURRENT_TIMESTAMP
             WHERE conversation_id = :conversationId
             """.trimIndent(),
@@ -61,6 +70,7 @@ class JdbcConversationRepository(
                     workflow_context,
                     known_facts,
                     messages,
+                    surface,
                     created_at,
                     updated_at
                 ) VALUES (
@@ -71,6 +81,7 @@ class JdbcConversationRepository(
                     :workflowContext,
                     :knownFacts,
                     :messages,
+                    CAST(:surface AS TEXT),
                     CURRENT_TIMESTAMP,
                     CURRENT_TIMESTAMP
                 )
@@ -100,6 +111,13 @@ class JdbcConversationRepository(
             .optional()
             .orElse(null)
 
+    override fun findSurface(conversationId: String): List<Map<String, Any?>> =
+        jdbcClient.sql("SELECT surface FROM orchestrator.conversations WHERE conversation_id = :conversationId AND surface IS NOT NULL")
+            .param("conversationId", conversationId)
+            .query { rs, _ -> objectMapper.readValue(rs.getString("surface"), SURFACE_TYPE) }
+            .optional()
+            .orElse(emptyList())
+
     private fun mapRow(rs: ResultSet): ConversationSnapshot = ConversationSnapshot(
         conversationId = rs.getString("conversation_id"),
         status = ConversationStatus.valueOf(rs.getString("status")),
@@ -116,6 +134,7 @@ class JdbcConversationRepository(
     private companion object {
         val STRING_MAP_TYPE = object : TypeReference<Map<String, String>>() {}
         val KNOWN_FACTS_TYPE = object : TypeReference<List<KnownFact>>() {}
+        val SURFACE_TYPE = object : TypeReference<List<Map<String, Any?>>>() {}
         val MESSAGES_TYPE = object : TypeReference<List<ConversationMessage>>() {}
     }
 }

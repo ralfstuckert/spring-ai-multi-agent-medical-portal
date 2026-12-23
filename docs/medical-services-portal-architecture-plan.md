@@ -66,6 +66,7 @@ Die Fachagenten beschreiben jeden Schritt des Dialogs zusätzlich als A2UI-1.0-O
 - Die MCP App `ui://medical-portal/appointment` stellt die Oberfläche im Host dar. Sie kennt weder Fachgebiete noch Dialog.
 - Ein Klick geht per Tool `conversation_action`, das nur die App sieht, an den Orchestrator. Er leitet ihn ohne erneutes Routing als A2UI-Aktion über A2A an den zugewiesenen Agenten. Der Agent behandelt sie wie die entsprechende Texteingabe, die App zeigt die Antwort in derselben Ansicht.
 - Danach meldet die App den Antworttext des Agenten per `ui/update-model-context`. Hosts, die das ans Modell weitergeben, halten so das Modell auf dem Stand, ohne eine Modellrunde je Klick.
+- Der Orchestrator speichert die letzte Oberfläche je Unterhaltung. Lädt der Host die App neu, holt sie den Stand mit `conversation_view`, das ebenfalls nur sie sieht. Nach der Buchung beantwortet der Orchestrator Klicks mit der Buchung, ohne den Agenten zu fragen.
 
 Bewertung und Messungen: [a2ui-evaluation.md](a2ui-evaluation.md).
 

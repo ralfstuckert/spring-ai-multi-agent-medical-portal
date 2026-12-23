@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -36,6 +37,7 @@ import org.springframework.web.client.RestClient
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ConversationControllerIntegrationTest(
     @LocalServerPort private val port: Int,
+    @Autowired private val conversationRepository: ConversationRepository,
 ) {
     private val objectMapper = jacksonObjectMapper()
 
@@ -421,6 +423,93 @@ class ConversationControllerIntegrationTest(
             assertEquals("X-2", (messages[messages.size - 2] as Map<*, *>)["text"])
         }
     }
+
+    @Test
+    fun `returns the last surface to a view that is loaded again`() {
+        mcpClient(apps = true).use { client ->
+            val conversationId = conversationId(step(client, "Zahnarzt morgen in Berlin"))
+            click(client, conversationId, "select_option", mapOf("optionId" to "X-2"))
+            val before = snapshot(conversationId)
+            val calls = TestConfig.callsOf(conversationId).size
+
+            val view = tool(client, "conversation_view", conversationId)
+
+            assertEquals(false, view.isError())
+            assertEquals("appointment-task-1", surfaceId(view))
+            assertTrue(((view.structuredContent() as Map<*, *>)["assistantMessage"] as String).contains("optionId=X-2"))
+            // Reading changes nothing and asks no agent
+            assertEquals(before, snapshot(conversationId))
+            assertEquals(calls, TestConfig.callsOf(conversationId).size)
+            // The surface stays with the app
+            assertEquals(false, before.toString().contains("createSurface"))
+            val state = tool(client, "get_conversation_state", conversationId)
+            assertEquals(null, state.meta()?.get(McpAppSupport.A2UI_META_KEY))
+            assertEquals(false, (state.content().single() as McpSchema.TextContent).text().contains("createSurface"))
+
+            // A clarification keeps the surface, the dialog of the agent still waits
+            say(conversationId, "hm")
+            assertEquals("appointment-task-1", surfaceId(tool(client, "conversation_view", conversationId)))
+            // An answer without a surface clears it: the old one no longer fits
+            say(conversationId, "Zahnarzt Option 1")
+            val cleared = tool(client, "conversation_view", conversationId)
+            assertEquals(false, cleared.isError())
+            assertEquals(null, cleared.meta()?.get(McpAppSupport.A2UI_META_KEY))
+        }
+    }
+
+    @Test
+    fun `returns no surface for a conversation without one and fails for an unknown one`() {
+        mcpClient(apps = true).use { client ->
+            val view = tool(client, "conversation_view", newConversation())
+            assertEquals(false, view.isError())
+            assertEquals(null, view.meta()?.get(McpAppSupport.A2UI_META_KEY))
+            assertEquals(true, tool(client, "conversation_view", "unknown").isError())
+
+            val meta = client.listTools().tools().single { it.name() == "conversation_view" }.meta()
+            assertEquals(listOf("app"), (meta["ui"] as Map<*, *>)["visibility"])
+        }
+    }
+
+    @Test
+    fun `answers a click after the booking with the booking`() {
+        mcpClient(apps = true).use { client ->
+            val conversationId = conversationId(step(client, "Zahnarzt morgen in Berlin"))
+            // The fake agent books on "ja"
+            val booked = click(client, conversationId, "ja")
+            val before = snapshot(conversationId)
+            val calls = TestConfig.callsOf(conversationId).size
+
+            val late = click(client, conversationId, "select_option", mapOf("optionId" to "X-2"))
+
+            assertEquals(ConversationStatus.COMPLETED.name, (late.structuredContent() as Map<*, *>)["status"])
+            assertEquals(booked.structuredContent(), late.structuredContent())
+            assertEquals(surfaceId(booked), surfaceId(late))
+            assertEquals(before, snapshot(conversationId))
+            assertEquals(calls, TestConfig.callsOf(conversationId).size)
+            // A message in the chat still starts a new dialog
+            assertEquals(ConversationStatus.ACTIVE.name, say(conversationId, "Zahnarzt noch ein Termin")?.get("status"))
+        }
+    }
+
+    private fun conversationId(result: McpSchema.CallToolResult): String =
+        (result.structuredContent() as Map<*, *>)["conversationId"] as String
+
+    private fun tool(client: io.modelcontextprotocol.client.McpSyncClient, name: String, conversationId: String): McpSchema.CallToolResult =
+        client.callTool(McpSchema.CallToolRequest.builder(name).arguments(mapOf("conversationId" to conversationId)).build())
+
+    private fun click(
+        client: io.modelcontextprotocol.client.McpSyncClient,
+        conversationId: String,
+        action: String,
+        context: Map<String, Any?> = emptyMap(),
+    ): McpSchema.CallToolResult = client.callTool(
+        McpSchema.CallToolRequest.builder("conversation_action")
+            .arguments(mapOf("conversationId" to conversationId, "action" to action, "context" to context))
+            .build(),
+    )
+
+    /** The stored conversation; REST clients and the stream get this snapshot. */
+    private fun snapshot(conversationId: String): ConversationSnapshot = conversationRepository.findById(conversationId)!!
 
     @Test
     fun `rejects a click before an agent is assigned`() {

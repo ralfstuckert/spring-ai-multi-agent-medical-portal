@@ -180,6 +180,7 @@ Findet Claude Desktop `npx` nicht, den vollen Pfad eintragen, etwa `/opt/homebre
 6. Zum Schluss `bash scripts/demo-stack.sh stop`.
 
 Hinweise:
+- Claude Desktop zeigt die Ansicht manchmal eingeklappt. Ein Klick darauf klappt sie auf, erst dann wird sie geladen.
 - Claude schreibt seine Antwort, bevor der Patient klickt. Ihr Text gibt den Stand vor den Klicks wieder; die Ansicht zeigt den aktuellen.
 - Die Antwortvorschläge, die Claude unter seine Antwort setzt, kommen von Claude, nicht vom Portal.
 - Statt zu klicken kann der Patient eine Uhrzeit schreiben, etwa „11 Uhr“. Um 14:00 Uhr haben zwei Zahnarztpraxen frei, um 15:00 Uhr zwei Augenarztpraxen: Dann fragt der Agent nach der Praxis.
@@ -190,7 +191,7 @@ Hinweise:
 MCPJam eignet sich zum Prüfen von Tools, Ansicht und Nachrichten zwischen App und Host (Ansicht „Raw“ und die Logs).
 
 1. Stack starten, dann `npx @mcpjam/inspector@3.33.0`. Es öffnet sich im Browser.
-2. Unter „Connect“ den Server `http://localhost:8080/mcp` verbinden. Unter den Tools steht `conversation_action` mit `visibility: ["app"]`.
+2. Unter „Connect“ den Server `http://localhost:8080/mcp` verbinden. Unter den Tools stehen `conversation_action` und `conversation_view` mit `visibility: ["app"]`.
 3. Im „Playground“ den Ablauf ab Schritt 2 durchspielen. Der Chat braucht keinen eigenen API-Key, MCPJam stellt ein Modell bereit.
 
 Grenzen von MCPJam 3.33.0:
@@ -268,6 +269,8 @@ Verfügbare Portal-Tools:
 `conversation_step` verweist in `_meta` auf die MCP App `ui://medical-portal/appointment` (für ChatGPT zusätzlich als `openai/outputTemplate`). Hat der Client bei `initialize` MCP Apps angekündigt, enthält das Ergebnis die A2UI-Oberfläche des Fachagenten in `_meta["org.a2ui/ui"].messages`, wie es die A2UI-Erweiterung für MCP vorsieht. Hosts geben `_meta` an die App, nicht an das Modell. Eine eingebettete Ressource im `content` gäbe Claude Desktop dem Modell statt der App, auch mit `audience: ["user"]`.
 
 Das Modell bekommt dann nur die erste Zeile der Antwort und einen Verweis auf die Ansicht, damit es die Optionen nicht noch einmal als Liste schreibt; auch der Verlauf in `get_conversation_state` ist für solche Clients so gekürzt. Gespeichert, über REST und für Clients ohne MCP Apps bleibt die volle Antwort erhalten. Ein Klick ruft das Tool `conversation_action` auf, das nur die App sieht (`visibility: ["app"]`). Es leitet den Klick ohne erneutes Routing per A2A an den zugewiesenen Fachagenten, die App zeigt dessen Antwort in derselben Ansicht. Danach meldet sie den Antworttext per `ui/update-model-context` an den Host.
+
+Claude Desktop lädt die App bei jedem Chatwechsel neu und gibt ihr wieder das erste Ergebnis. Das Portal speichert deshalb die letzte Oberfläche je Unterhaltung. Die App holt sie beim Laden mit dem Tool `conversation_view`, das ebenfalls nur sie sieht, und zeigt so die Vormerkung oder die Buchung. Antwortet das Portal nicht innerhalb von zwei Sekunden, zeigt sie das Ergebnis des Hosts. Ein Klick nach der Buchung ändert nichts, die Ansicht zeigt dann die Buchung.
 
 Prüfen mit MCPJam:
 
