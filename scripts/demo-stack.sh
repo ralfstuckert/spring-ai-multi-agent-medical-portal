@@ -5,6 +5,8 @@
 #   bash scripts/demo-stack.sh status
 #   bash scripts/demo-stack.sh stop
 #
+# MEDICAL_LLM wählt den Anbieter des Sprachmodells: openai (ohne Angabe) oder anthropic. Gebraucht wird
+# nur dessen Key, OPENAI_API_KEY oder ANTHROPIC_API_KEY.
 # Prozess-IDs und Logs liegen in .demo/ im Projektverzeichnis.
 set -euo pipefail
 
@@ -31,6 +33,8 @@ fail() {
   printf '[demo] FEHLER: %s\n' "$*" >&2
   exit 1
 }
+
+source "$ROOT_DIR/scripts/language-model.sh"
 
 field() {
   printf '%s' "$1" | cut -d'|' -f"$2"
@@ -101,7 +105,7 @@ check_preconditions() {
   for command in docker java curl lsof mvn; do
     command -v "$command" >/dev/null 2>&1 || fail "Benötigtes Kommando fehlt: $command"
   done
-  [[ -n "${OPENAI_API_KEY:-}" ]] || fail "Umgebungsvariable OPENAI_API_KEY fehlt; Orchestrator und Fachagenten brauchen sie für das Sprachmodell."
+  check_language_model
   any_running && fail "Der Stack läuft schon. Zustand: bash scripts/demo-stack.sh status"
   while IFS= read -r line; do
     port="$(field "$line" 3)"
@@ -220,6 +224,7 @@ cmd_start() {
     *) fail "Unbekannte Option: $1" ;;
   esac
   check_preconditions
+  log "Sprachmodell: $LLM_NAME (MEDICAL_LLM=$MEDICAL_LLM)"
   mkdir -p "$STATE_DIR"
   rm -f "$STATE_DIR"/*.pid
   [[ "$skip_build" == "true" ]] || build

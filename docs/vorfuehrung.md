@@ -4,7 +4,7 @@ Diese Anleitung führt durch eine Vorführung in Claude Desktop. Ein Patient buc
 
 ## Einmalig einrichten
 
-**Voraussetzungen:** Docker, Java 25, Maven, Node (für `npx`), Claude Desktop und ein API-Key von OpenAI.
+**Voraussetzungen:** Docker, Java 25, Maven, Node (für `npx`), Claude Desktop und ein API-Key von OpenAI oder Anthropic.
 
 Claude Desktop startet MCP-Server als lokale Programme, das Portal ist aber über HTTP erreichbar. Das kleine Programm `mcp-remote` verbindet beides. Ein öffentlicher Tunnel ist nicht nötig, alles bleibt auf dem eigenen Rechner. Nur die Sprachmodelle laufen bei ihren Anbietern.
 
@@ -26,7 +26,7 @@ Claude Desktop startet MCP-Server als lokale Programme, das Portal ist aber übe
 
 ## Vor der Vorführung
 
-1. API-Key setzen und den Stack starten:
+1. API-Key setzen (oder [Claude wählen](entwicklung.md#sprachmodell-wählen)) und den Stack starten:
 
    ```bash
    export OPENAI_API_KEY=<dein-key>
@@ -118,7 +118,7 @@ Die Daten in der Datenbank bleiben erhalten.
 | Der Server lässt sich in Claude Desktop nicht starten | Findet es `npx` nicht, in der Konfiguration den vollen Pfad eintragen, etwa `/opt/homebrew/bin/npx`. |
 | Nach einem Neustart des Stacks scheitern die Aufrufe | Auch Claude Desktop neu starten und einen neuen Chat beginnen. |
 | Die Ansicht fehlt | Sie ist manchmal eingeklappt, ein Klick darauf öffnet sie. Fehlt sie ganz, hilft ein neuer Chat. |
-| „Ich konnte deine Nachricht gerade nicht auswerten“ | Der Fachagent erreicht sein Sprachmodell nicht. API-Key und Internetverbindung prüfen, dann die Nachricht noch einmal schicken. |
+| „Ich konnte deine Nachricht gerade nicht auswerten“ | Der Fachagent erreicht sein Sprachmodell nicht. API-Key des gewählten Anbieters und Internetverbindung prüfen, dann die Nachricht noch einmal schicken. |
 | `start` bricht sofort ab | Die Meldung nennt den Grund, etwa einen fehlenden API-Key oder einen belegten Port. |
 
 Die Logs der Dienste liegen in `.demo/`, das Log der Verbindung auf dem Mac unter `~/Library/Logs/Claude/mcp-server-medical-portal.log`.

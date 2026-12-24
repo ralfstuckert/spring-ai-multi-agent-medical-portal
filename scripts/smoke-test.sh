@@ -48,11 +48,7 @@ fail() {
   exit 1
 }
 
-require_env() {
-  local name="$1"
-  local value="${!name:-}"
-  [[ -n "$value" && "$value" != "disabled" ]] || fail "Umgebungsvariable $name muss für den Smoke-Test gesetzt sein."
-}
+source "$ROOT_DIR/scripts/language-model.sh"
 
 require_command() {
   command -v "$1" >/dev/null 2>&1 || fail "Benötigtes Kommando fehlt: $1"
@@ -303,7 +299,8 @@ require_command mvn
 require_command python3
 require_command lsof
 require_command java
-require_env OPENAI_API_KEY
+check_language_model
+log "Sprachmodell: $LLM_NAME (MEDICAL_LLM=$MEDICAL_LLM)"
 
 for port in 8080 8081 8082 8093 8094 8095 8096; do
   ensure_port_available "$port"

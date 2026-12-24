@@ -20,9 +20,30 @@ Orchestrator und Fachagenten speichern ihren Zustand in Postgres, jeder Dienst i
 ## Voraussetzungen
 
 - Java 25, Maven, Docker, Python 3 und `curl`
-- `OPENAI_API_KEY` in der Umgebung. Orchestrator und Fachagenten nutzen das Modell `gpt-5-mini`, einstellbar unter `spring.ai.openai` in der jeweiligen `application.yml`.
+- Ein API-Key für das [Sprachmodell](#sprachmodell-wählen) in der Umgebung, ohne weitere Angabe `OPENAI_API_KEY`
 
 Node muss nicht installiert sein. Der erste Build lädt es nach `a2ui-mcp-app/node`.
+
+## Sprachmodell wählen
+
+Die Umgebungsvariable `MEDICAL_LLM` wählt beim Start den Anbieter für den Orchestrator und beide Fachagenten. Gebraucht wird nur der API-Key des gewählten Anbieters.
+
+| `MEDICAL_LLM` | Modell | API-Key |
+|---|---|---|
+| `openai` oder ohne Angabe | `gpt-5-mini` | `OPENAI_API_KEY` |
+| `anthropic` | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
+
+Der Key für Claude kommt aus der [Claude Console](https://platform.claude.com/), ein Claude-Abo genügt nicht.
+
+```bash
+export ANTHROPIC_API_KEY=<dein-key>
+```
+
+```bash
+MEDICAL_LLM=anthropic bash scripts/demo-stack.sh start
+```
+
+Zum Wechseln den Stack stoppen und neu starten, `--skip-build` genügt. Ein anderes Modell von Claude setzt `SPRING_AI_ANTHROPIC_CHAT_MODEL`. Startet man einen Dienst einzeln, braucht er dieselben Variablen.
 
 ## Starten und stoppen
 
@@ -90,6 +111,8 @@ mvn -pl specialist-agent-core -am -Dtest=SpecialistAgentServiceTest -Dsurefire.f
 | `SpecialistAgentServiceTest` | Den Dialog der Fachagenten |
 | `AppointmentSelectionTest`, `AppointmentAgreementTest` | Auswahl eines Termins, Zusagen und Absagen |
 | `LlmSearchRequestReaderTest` | Stadt und Datum aus der Antwort des Sprachmodells |
+| `LlmConversationAgentRouterTest` | Auswahl des Fachagenten aus der Antwort des Sprachmodells |
+| `LanguageModelTest` | Wahl des Anbieters je Dienst; beim Zahnarzt auch Antworten eines Ersatzservers für Claude |
 | `DentistAgentContractTest`, `OphthalmologistAgentContractTest` | A2A-Schnittstelle der Fachagenten |
 | `ConversationControllerIntegrationTest` | REST, SSE und MCP des Orchestrators |
 | `ProviderMcpMockIntegrationTest` | Die vier Anbieter |
@@ -100,6 +123,12 @@ Der Smoke-Test startet alle Dienste und bucht je einen Termin beim Zahnarzt und 
 
 ```bash
 bash scripts/smoke-test.sh
+```
+
+Mit Claude statt OpenAI:
+
+```bash
+MEDICAL_LLM=anthropic bash scripts/smoke-test.sh
 ```
 
 ## Schnittstellen ausprobieren

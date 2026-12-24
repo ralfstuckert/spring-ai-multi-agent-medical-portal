@@ -14,11 +14,18 @@ spring:
     locations: classpath:db/migration
     schemas: orchestrator
   ai:
+    model:
+      # The provider of the language model: openai or anthropic
+      chat: ${MEDICAL_LLM:openai}
     openai:
       api-key: ${OPENAI_API_KEY:disabled}
       chat:
         options:
           model: gpt-5-mini
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:disabled}
+      chat:
+        model: claude-haiku-5-5
     mcp:
       server:
         name: orchestrator-mcp-server

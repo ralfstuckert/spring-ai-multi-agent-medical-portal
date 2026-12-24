@@ -9,8 +9,12 @@ spring:
     enabled: true
     schemas: ophthalmologist
   ai:
+    model:
+      chat: openai
+    # No test calls these models; without a value the context needs the keys from the environment
     openai:
-      # No test calls the model; without a value the context needs OPENAI_API_KEY
+      api-key: test
+    anthropic:
       api-key: test
 
 app:

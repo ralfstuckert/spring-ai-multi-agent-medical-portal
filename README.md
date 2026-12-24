@@ -27,7 +27,7 @@ Drei offene Standards machen das möglich:
 
 ## Schnellstart
 
-Gebraucht werden Java 25, Maven, Docker, Node (für die Verbindung zu Claude Desktop) und ein API-Key von OpenAI.
+Gebraucht werden Java 25, Maven, Docker, Node (für die Verbindung zu Claude Desktop) und ein API-Key von OpenAI oder Anthropic.
 
 ```bash
 export OPENAI_API_KEY=<dein-key>
@@ -37,7 +37,7 @@ export OPENAI_API_KEY=<dein-key>
 bash scripts/demo-stack.sh start
 ```
 
-Der erste Start baut alles und dauert länger. Sobald „Der Stack ist bereit.“ erscheint, lässt sich das Portal gleich ausprobieren:
+Statt OpenAI geht auch [Claude als Sprachmodell](docs/entwicklung.md#sprachmodell-wählen). Der erste Start baut alles und dauert länger. Sobald „Der Stack ist bereit.“ erscheint, lässt sich das Portal gleich ausprobieren:
 
 ```bash
 bash scripts/mcp-curl-demo.sh step --message "Ich brauche morgen einen Zahnarzttermin in Berlin"
@@ -64,4 +64,4 @@ bash scripts/demo-stack.sh stop
 
 ## Technik
 
-Kotlin auf Java 25, Spring Boot 4.2, Spring AI 2.1 und Postgres. Die Fachagenten führen ihren Dialog mit [Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent), einem experimentellen Projekt. Als Sprachmodell dient `gpt-5-mini` von OpenAI, im Chat zusätzlich das Modell von Claude Desktop.
+Kotlin auf Java 25, Spring Boot 4.2, Spring AI 2.1 und Postgres. Die Fachagenten führen ihren Dialog mit [Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent), einem experimentellen Projekt. Als Sprachmodell dient `gpt-5-mini` von OpenAI oder wahlweise `claude-haiku-5-5`. Im Chat kommt das Modell von Claude Desktop dazu.
