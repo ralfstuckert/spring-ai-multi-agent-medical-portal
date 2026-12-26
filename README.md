@@ -6,10 +6,10 @@ Diese Demo zeigt, wie mehrere KI-Agenten zusammenarbeiten und dabei **ihre eigen
 
 ## Worum es geht
 
-<a href="docs/images/ueberblick.svg"><img src="docs/images/ueberblick.svg" width="600" alt="Claude Desktop ist über MCP mit dem Orchestrator verbunden, dieser über A2A mit Zahnarzt- und Augenarzt-Agent, und diese über MCP mit den Arztpraxen"></a>
+<a href="docs/images/ueberblick.svg"><img src="docs/images/ueberblick.svg" width="600" alt="Claude Desktop ist über MCP mit dem Orchestrator verbunden, dieser über A2A mit Zahnarzt- und Augenarzt-Agent, und diese über MCP mit den Arztpraxen. Die Agenten melden sich bei einer Registry an, der Orchestrator findet sie dort"></a>
 
 1. Der Patient schreibt im Chat, was er braucht.
-2. Der **Orchestrator** ist der einzige Eingang zum Portal. Er wählt mit einem Sprachmodell den passenden Fachagenten.
+2. Der **Orchestrator** ist der einzige Eingang zum Portal. Er findet die laufenden Fachagenten über eine **Registry** und wählt mit einem Sprachmodell den passenden.
 3. Der **Fachagent** fragt die Arztpraxen seines Fachgebiets nach freien Terminen und schickt mit der Antwort auch die Oberfläche.
 4. Der Patient wählt und bucht per Klick. Über die Buchung entscheiden feste Regeln, kein Sprachmodell.
 

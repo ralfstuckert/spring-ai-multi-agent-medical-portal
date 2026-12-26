@@ -1,6 +1,7 @@
 package com.rst.multiagent.specialist
 
 import org.springframework.boot.context.properties.ConfigurationProperties
+import java.time.Duration
 
 @ConfigurationProperties("app.specialist")
 data class SpecialistAgentProperties(
@@ -16,6 +17,11 @@ data class SpecialistAgentProperties(
     val iconPath: String? = null,
     /** Hue of the specialty in the appointment view, from 0 to 359; without one the view uses its default. */
     val accentHue: Int? = null,
+    /** Where the agent registers; without it the agent stays on its own, as in tests. */
+    val registryUrl: String? = null,
+    /** How long a registration counts without a heartbeat. */
+    val registrationTtl: Duration = Duration.ofSeconds(15),
+    val heartbeatInterval: Duration = Duration.ofSeconds(5),
 ) {
     init {
         require(databaseSchema.matches(Regex("[a-z_]+"))) {

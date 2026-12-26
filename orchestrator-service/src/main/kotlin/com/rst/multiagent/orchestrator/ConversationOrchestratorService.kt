@@ -67,7 +67,11 @@ class ConversationOrchestratorService(
 
         val message = ConversationMessage(MessageRole.USER, userMessage)
         val availableAgents = a2aAgentClient.availableAgents()
-        val decision = agentRouter.decide(existing.copy(messages = existing.messages + message), availableAgents)
+        val decision = if (availableAgents.isEmpty()) {
+            AgentRoutingDecision(RoutingAction.ASK_CLARIFICATION, assistantMessage = NO_AGENTS)
+        } else {
+            agentRouter.decide(existing.copy(messages = existing.messages + message), availableAgents)
+        }
 
         return when (decision.action) {
             RoutingAction.ASK_CLARIFICATION -> finish(
@@ -236,5 +240,7 @@ class ConversationOrchestratorService(
         const val WAITING_TASK_KEY = "a2aTaskId"
 
         const val MAX_SAVE_ATTEMPTS = 5
+
+        const val NO_AGENTS = "Im Moment kann ich hier leider nicht helfen. Bitte versuche es später noch einmal."
     }
 }

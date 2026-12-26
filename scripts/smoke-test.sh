@@ -246,6 +246,21 @@ start_jar() {
   PIDS+=("$!")
 }
 
+# Steht der Fachagent $1 im Verzeichnis der Registry?
+wait_for_registration() {
+  local name="$1"
+  for _ in $(seq 1 60); do
+    if curl -fsS "http://localhost:9083/.well-known/ai-catalog.json" 2>/dev/null \
+      | grep -q "\"urn:air:medical-portal.example:$name\""; then
+      log "$name ist bei der Registry angemeldet."
+      return 0
+    fi
+    sleep 1
+  done
+  tail -n 60 "$LOG_DIR/$name.log" >&2 || true
+  fail "$name hat sich nicht rechtzeitig bei der Registry angemeldet."
+}
+
 check_sse_stream() {
   local conversation_id="$1"
   local headers_file
@@ -302,7 +317,7 @@ require_command java
 check_language_model
 log "Sprachmodell: $LLM_NAME (MEDICAL_LLM=$MEDICAL_LLM)"
 
-for port in 9080 9081 9082 9093 9094 9095 9096; do
+for port in 9080 9081 9082 9083 9093 9094 9095 9096; do
   ensure_port_available "$port"
 done
 
@@ -331,12 +346,14 @@ log "Starte Postgres über docker compose ..."
 wait_for_postgres
 prepare_smoke_database
 
+start_jar agent-registry-service agent-registry-service
 start_jar dentist-provider-a-mcp-mock provider-mcp-mock --spring.profiles.active=dentist-a
 start_jar dentist-provider-b-mcp-mock provider-mcp-mock --spring.profiles.active=dentist-b
 start_jar ophthalmologist-provider-a-mcp-mock provider-mcp-mock --spring.profiles.active=ophthalmologist-a
 start_jar ophthalmologist-provider-b-mcp-mock provider-mcp-mock --spring.profiles.active=ophthalmologist-b
 start_jar dentist-agent-service dentist-agent-service
 start_jar ophthalmologist-agent-service ophthalmologist-agent-service
+ophthalmologist_pid="${PIDS[${#PIDS[@]}-1]}"
 start_jar orchestrator-service orchestrator-service
 
 wait_for_mcp_tools "Dentist Provider A" "http://localhost:9093/mcp" "search_dentist_appointments" "book_dentist_appointment" "$LOG_DIR/dentist-provider-a-mcp-mock.log"
@@ -345,6 +362,8 @@ wait_for_mcp_tools "Ophthalmologist Provider A" "http://localhost:9095/mcp" "sea
 wait_for_mcp_tools "Ophthalmologist Provider B" "http://localhost:9096/mcp" "search_ophthalmologist_appointments" "book_ophthalmologist_appointment" "$LOG_DIR/ophthalmologist-provider-b-mcp-mock.log"
 wait_for_http_status "Dentist Agent" "http://localhost:9081/.well-known/agent-card.json" '^200$' "$LOG_DIR/dentist-agent-service.log"
 wait_for_http_status "Ophthalmologist Agent" "http://localhost:9082/.well-known/agent-card.json" '^200$' "$LOG_DIR/ophthalmologist-agent-service.log"
+wait_for_registration dentist-agent-service
+wait_for_registration ophthalmologist-agent-service
 wait_for_http_status "Orchestrator" "http://localhost:9080/actuator/health" '^200$' "$LOG_DIR/orchestrator-service.log"
 wait_for_http_status "Orchestrator Root" "http://localhost:9080/" '^200$' "$LOG_DIR/orchestrator-service.log"
 
@@ -443,5 +462,31 @@ assert_json_equals "$ophthalmologist_booking" "status" "COMPLETED"
 assert_json_equals "$ophthalmologist_booking" "workflowPhase" "BOOKED"
 assert_contains "$ophthalmologist_booking" "OPH-PROV-A-OPA-1"
 log "Ophthalmologist-Flow erfolgreich gebucht."
+
+unclear_conversation_id="$(post_json "http://localhost:9080/api/conversations" | json_get "conversationId")"
+unclear_answer="$(post_json "http://localhost:9080/api/conversations/$unclear_conversation_id/messages" '{"userMessage":"Ich brauche einen Termin"}')"
+assert_json_equals "$unclear_answer" "route" ""
+assert_json_equals "$unclear_answer" "workflowPhase" "ROUTING"
+assert_contains "$unclear_answer" "?"
+log "Rückfrage bei unklarem Anliegen."
+
+# The ophthalmologist agent joins during a conversation
+kill "$ophthalmologist_pid"
+wait "$ophthalmologist_pid" 2>/dev/null || true
+joining_conversation_id="$(post_json "http://localhost:9080/api/conversations" | json_get "conversationId")"
+joining_url="http://localhost:9080/api/conversations/$joining_conversation_id/messages"
+joining_message='{"userMessage":"Ich brauche morgen einen Augenarzttermin in Berlin"}'
+without_agent="$(post_json "$joining_url" "$joining_message")"
+assert_json_equals "$without_agent" "route" ""
+assert_json_equals "$without_agent" "workflowPhase" "ROUTING"
+# It says what the portal can help with instead
+grep -qiE 'zahn(arzt|ärzt|med)' <<< "$without_agent" || fail "Antwort nennt die Zahnarzttermine nicht: $without_agent"
+
+start_jar ophthalmologist-agent-service ophthalmologist-agent-service
+wait_for_registration ophthalmologist-agent-service
+with_agent="$(post_json "$joining_url" "$joining_message")"
+assert_json_equals "$with_agent" "route" "ophthalmologist-agent-service"
+assert_json_equals "$with_agent" "workflowPhase" "SEARCH_RESULTS_READY"
+log "Augenarzt-Agent kam während der Unterhaltung dazu."
 
 log "Smoke-Test erfolgreich. Log-Verzeichnis: $LOG_DIR"

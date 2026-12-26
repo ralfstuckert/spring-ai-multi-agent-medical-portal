@@ -7,9 +7,10 @@ Dieses Dokument hilft beim Arbeiten am Code: Aufbau, Start, Tests und die Schnit
 | Modul | Aufgabe |
 |---|---|
 | `shared-kernel` | Gemeinsame Datentypen, A2A-Protokoll und A2A-Client |
+| `agent-registry-service` | Verzeichnis der laufenden Fachagenten, im Arbeitsspeicher |
 | `orchestrator-service` | Eingang über REST, SSE und MCP, Auswahl des Fachagenten |
 | `a2ui-mcp-app` | HTML-Seite, die A2UI im Host zeichnet; Vite baut sie zu einer einzigen Datei, die der Orchestrator ausliefert |
-| `specialist-agent-core` | Gemeinsame Logik der Fachagenten: Dialog, Suche, Buchung, Oberfläche |
+| `specialist-agent-core` | Gemeinsame Logik der Fachagenten: Anmeldung bei der Registry, Dialog, Suche, Buchung, Oberfläche |
 | `dentist-agent-service` | Fachagent für Zahnarzttermine, fast nur Konfiguration |
 | `ophthalmologist-agent-service` | Fachagent für Augenarzttermine, fast nur Konfiguration |
 | `provider-mcp-mock` | Attrappe eines Anbieters mit festen Terminen; das Spring-Profil bestimmt, welcher Anbieter es ist |
@@ -51,7 +52,7 @@ Zum Wechseln den Stack stoppen und neu starten, `--skip-build` genügt. Ein ande
 bash scripts/demo-stack.sh start
 ```
 
-Das Skript baut die JARs, startet Postgres und alle sieben Dienste und wartet, bis sie bereit sind. `start --skip-build` überspringt den Build.
+Das Skript baut die JARs, startet Postgres und alle acht Dienste und wartet, bis sie bereit und die Fachagenten bei der Registry angemeldet sind. `start --skip-build` überspringt den Build.
 
 ```bash
 bash scripts/demo-stack.sh status
@@ -68,6 +69,7 @@ Logs und Prozess-IDs liegen in `.demo/`.
 | `orchestrator` | 9080 |
 | `dentist-agent` | 9081 |
 | `ophthalmologist-agent` | 9082 |
+| `registry` | 9083, nur auf dem eigenen Rechner erreichbar |
 | `dentist-provider-a`, `dentist-provider-b` | 9093, 9094 |
 | `ophthalmologist-provider-a`, `ophthalmologist-provider-b` | 9095, 9096 |
 | `postgres` | 5432 |
@@ -77,7 +79,7 @@ Logs und Prozess-IDs liegen in `.demo/`.
 Nach einer Änderung an einem Fachagenten muss nicht der ganze Stack neu starten. Am Beispiel des Zahnarzt-Agenten:
 
 ```bash
-kill "$(cat .demo/dentist-agent.pid)"
+bash scripts/demo-stack.sh stop dentist-agent
 ```
 
 ```bash
@@ -85,10 +87,12 @@ mvn -q -pl dentist-agent-service -am -DskipTests package
 ```
 
 ```bash
-java -jar dentist-agent-service/target/dentist-agent-service-0.1.0-SNAPSHOT.jar
+bash scripts/demo-stack.sh start dentist-agent
 ```
 
-Ebenso gut startet man `DentistAgentApplication` in der IDE, dann auch mit Debugger. Einen so gestarteten Dienst beendet `stop` nicht, das muss man selbst tun.
+Die Namen der Dienste zeigt `status`. Der Dienst braucht dieselbe Wahl des Sprachmodells wie der übrige Stack.
+
+Statt des letzten Befehls startet man `DentistAgentApplication` in der IDE, dann auch mit Debugger. Auch so meldet sich der Agent bei der Registry an. Einen so gestarteten Dienst beendet `stop` nicht, das muss man selbst tun.
 
 ## Tests
 
@@ -113,13 +117,16 @@ mvn -pl specialist-agent-core -am -Dtest=SpecialistAgentServiceTest -Dsurefire.f
 | `LlmSearchRequestReaderTest` | Stadt und Datum aus der Antwort des Sprachmodells |
 | `LlmConversationAgentRouterTest` | Auswahl des Fachagenten aus der Antwort des Sprachmodells |
 | `LanguageModelTest` | Wahl des Anbieters je Dienst; beim Zahnarzt auch Antworten eines Ersatzservers für Claude |
+| `AgentCardJsonTest`, `AgentRegistrarTest` | Agent-Card als JSON, Anmeldung eines Fachagenten bei der Registry |
 | `DentistAgentContractTest`, `OphthalmologistAgentContractTest` | A2A-Schnittstelle der Fachagenten |
+| `CatalogAgentRegistryTest`, `NoAgentsTest` | Fachagenten aus dem Verzeichnis, Antwort ohne Fachagenten |
 | `ConversationControllerIntegrationTest` | REST, SSE und MCP des Orchestrators |
+| `AgentRegistrationsTest`, `AgentRegistryHttpTest` | Anmeldungen der Registry und ihre Schnittstelle |
 | `ProviderMcpMockIntegrationTest` | Die vier Anbieter |
 
 ### Smoke-Test
 
-Der Smoke-Test startet alle Dienste und bucht je einen Termin beim Zahnarzt und beim Augenarzt, mit dem echten Sprachmodell. Er braucht dieselben Ports wie der Stack, dieser muss also gestoppt sein.
+Der Smoke-Test startet alle Dienste und bucht je einen Termin beim Zahnarzt und beim Augenarzt, mit dem echten Sprachmodell. Außerdem prüft er ein unklares Anliegen und dass der Augenarzt-Agent während einer Unterhaltung dazukommen kann. Er braucht dieselben Ports wie der Stack, dieser muss also gestoppt sein.
 
 ```bash
 bash scripts/smoke-test.sh
@@ -216,6 +223,29 @@ Bequemer für längere Dialoge ist der Playground. Er merkt sich den Task und fr
 ```bash
 java -jar a2a-playground/target/a2a-playground-0.1.0-SNAPSHOT.jar --agent-url=http://localhost:9081
 ```
+
+### Registry
+
+Das Verzeichnis der angemeldeten Fachagenten zeigen:
+
+```bash
+curl -sS http://localhost:9083/.well-known/ai-catalog.json
+```
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /.well-known/ai-catalog.json` | Verzeichnis im offenen Format [AI Catalog](https://ai-catalog.io/) 0.9 |
+| `POST /v1/agents` | Anmelden mit `id`, `ttlSeconds` (10 bis 3600) und `agentCard`; die Antwort enthält ein `leaseToken` |
+| `POST /v1/agents/{id}/heartbeat` | Anmeldung verlängern |
+| `DELETE /v1/agents/{id}` | Abmelden |
+
+Verlängern und Abmelden brauchen das Token im Header `X-Registry-Lease-Token`. Für das Anmelden gibt es keinen Standard, die Endpunkte folgen einem Teil der API von [a2a-registry-server](https://github.com/a2a-lib/a2a-registry-server).
+
+Jeder Fachagent meldet sich beim Start mit seiner Agent-Card an und schickt alle 5 Sekunden ein Lebenszeichen. Bleibt es 15 Sekunden aus, fällt er aus dem Verzeichnis. Beim regulären Beenden meldet er sich ab. Ist die Registry nicht erreichbar, läuft er trotzdem und versucht es weiter.
+
+Der Orchestrator liest das Verzeichnis bei jeder Nachricht (`app.orchestrator.registry-url`). Ein neuer Fachagent ist deshalb sofort nutzbar. Fällt die Registry aus, arbeitet er mit den zuletzt bekannten Agenten weiter.
+
+Das alles steckt in `specialist-agent-core`. Ein neuer Fachagent, der es nutzt, braucht dafür nur `app.specialist.registry-url` in seiner Konfiguration.
 
 ### MCP an den Anbietern
 

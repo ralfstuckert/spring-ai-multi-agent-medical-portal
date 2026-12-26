@@ -15,6 +15,7 @@ classes: {
   agent.style.font-size: 26
   gruppe.style.font-size: 26
   hin.style: {font-size: 26; bold: true; italic: false}
+  melden.style: {stroke: "#55585F"; stroke-width: 2; stroke-dash: 4}
   praxis: {style: {fill: "#F3E8F5"; stroke: "#7B3F8C"; font-color: "#3D1A47"; font-size: 26; bold: true}}
 }
 host: "Claude Desktop" {
@@ -24,13 +25,18 @@ host: "Claude Desktop" {
   app: "Termin-\nansicht" {class: ansicht}
 }
 o: "Orche-\nstrator" {class: portal}
+r: "Registry" {class: portal}
 z: "Zahnarzt-\nAgent" {class: agent}
 a: "Augenarzt-\nAgent" {class: agent}
 za: "Zahnarzt-\npraxen" {class: praxis}
 aa: "Augenarzt-\npraxen" {class: praxis}
 host.chat <-> o: "MCP" {class: hin}
 host.app <-> o: "MCP" {class: hin}
+o -> r: "AI\nCatalog" {class: hin}
 o <-> z: "A2A" {class: hin}
 o <-> a: "A2A" {class: hin}
+# Die Fachagenten melden sich bei der Registry an; so herum steht sie links von ihnen
+r <- z: {class: melden}
+r <- a: {class: melden}
 z <-> za: "MCP" {class: hin}
 a <-> aa: "MCP" {class: hin}

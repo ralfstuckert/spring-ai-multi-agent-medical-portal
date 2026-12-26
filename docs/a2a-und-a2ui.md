@@ -16,6 +16,7 @@ Es richtet sich an Entwickler, die das Muster verstehen oder übernehmen wollen.
 | **Host**, etwa Claude Desktop | Führt den Chat, ruft Tools auf und zeigt die Ansicht | Fachagenten, A2A, A2UI |
 | **MCP App** (`a2ui-mcp-app`) | HTML-Seite im Host, zeichnet A2UI und meldet Klicks | Termine, Fachgebiete, Dialog |
 | **Orchestrator** (`orchestrator-service`) | Einziger Eingang, wählt den Fachagenten und reicht Nachrichten und Oberflächen weiter | Inhalt der Oberflächen |
+| **Registry** (`agent-registry-service`) | Führt das Verzeichnis der laufenden Fachagenten | Unterhaltungen, Patienten |
 | **Fachagenten** (`dentist-agent-service`, `ophthalmologist-agent-service`) | Führen den Dialog, suchen, buchen und beschreiben ihre Oberfläche | Host und Chat |
 | **Anbieter** (`provider-mcp-mock`) | Liefern Termine und nehmen Buchungen an; in der Demo sind es Attrappen mit festen Daten | alles andere |
 
@@ -56,7 +57,15 @@ Gekürzt sieht sie so aus:
 }
 ```
 
-Der Orchestrator kennt nur die Adressen aus `app.orchestrator.agent-base-urls`. Welches Fachgebiet dahintersteckt, liest er aus den Cards. Sein Sprachmodell bekommt sie zusammen mit dem Gesprächsverlauf und entscheidet: an genau einen Agenten weitergeben oder zurückfragen. Der Code dazu steht in [ConversationAgentRouter.kt](../orchestrator-service/src/main/kotlin/com/rst/multiagent/orchestrator/ConversationAgentRouter.kt).
+Der Orchestrator kennt die Adressen der Agenten nicht. Er findet sie über die **Registry**, ein Verzeichnis der laufenden Fachagenten:
+
+1. Beim Start meldet sich jeder Fachagent mit seiner Card an und schickt danach regelmäßig ein Lebenszeichen. Beim Beenden meldet er sich ab. Stürzt er ab, verschwindet er nach spätestens 15 Sekunden.
+2. Der Orchestrator liest das Verzeichnis bei jeder Nachricht. Es enthält die vollständigen Cards im offenen Format [AI Catalog](https://ai-catalog.io/).
+3. Die Unterhaltung selbst läuft über A2A direkt zwischen Orchestrator und Agent, ohne die Registry.
+
+Startet ein Agent erst während eines Chats, ist er deshalb schon bei der nächsten Nachricht nutzbar. Fällt die Registry aus, arbeitet der Orchestrator mit den zuletzt bekannten Agenten weiter. Was in einem produktiven System anders wäre, steht unter [So wäre es produktiv](#so-wäre-es-produktiv).
+
+Welche Fachgebiete es gibt, liest der Orchestrator aus den Cards. Sein Sprachmodell bekommt sie zusammen mit dem Gesprächsverlauf und entscheidet: an genau einen Agenten weitergeben oder selbst antworten, etwa mit einer Rückfrage. Der Code dazu steht in [ConversationAgentRouter.kt](../orchestrator-service/src/main/kotlin/com/rst/multiagent/orchestrator/ConversationAgentRouter.kt).
 
 ### 2. Die Oberfläche anfordern
 
@@ -191,6 +200,21 @@ Der Farbton ist eine eigene Zusatzangabe dieser Demo (`portalAccentHue`) und geh
 - **Der Fachagent besitzt den ganzen Vorgang:** Er sammelt die Angaben, fragt seine Anbieter, führt ihre Termine zu einer Liste zusammen und bucht beim Anbieter des gewählten Termins.
 - **Das Portal nennt keine Fachgebiete:** Gegenüber dem Host beschreibt es sich nur allgemein als Portal für medizinische Termine. Sonst müsste man diese Beschreibung mit jedem neuen Fachagenten ändern.
 
+- **Agenten über eine Registry finden:** Ein neuer Fachagent braucht weder eine Änderung noch einen Neustart des Orchestrators. Teams können ihre Agenten so unabhängig vom Portal ausliefern.
+
+## So wäre es produktiv
+
+Die Demo zeigt das Muster: anmelden, finden, über A2A ansprechen, Ausfälle überstehen. Die Registry selbst ist bewusst einfach gehalten und würde produktiv anders aussehen:
+
+| Thema | In der Demo | Produktiv |
+|---|---|---|
+| **Vertrauen** | Jeder Prozess auf demselben Rechner darf sich anmelden | Anmeldung nur mit Dienstidentität und Freigabe, möglichst signierte Agent-Cards |
+| **Betrieb der Registry** | Eine Instanz, Daten im Arbeitsspeicher | Mehrere Instanzen, dauerhafte Speicherung |
+| **Instanzen eines Agenten** | Eine je Name, die letzte Anmeldung gilt | Mehrere hinter einer stabilen Adresse |
+| **Lebenszeichen** | Der Agent meldet sich selbst | Auf Kubernetes prüft meist die Plattform die Instanzen, die Registry führt die freigegebenen Agenten |
+
+**Am wichtigsten ist das Vertrauen.** Wer angemeldet ist, bekommt Nachrichten von Patienten. Außerdem steht die Beschreibung aus der Card im Prompt, mit dem der Orchestrator den Agenten auswählt. Ein fremder Agent könnte diese Auswahl also beeinflussen. Deshalb nimmt die Registry der Demo nur Verbindungen vom eigenen Rechner an.
+
 ## Einen weiteren Fachagenten anbinden
 
 Für einen Fachagenten nach demselben Muster, etwa einen Hautarzt, sind diese Schritte nötig. Sie sind aus dem Code abgeleitet und noch nicht mit einem dritten Agenten durchgespielt.
@@ -198,7 +222,7 @@ Für einen Fachagenten nach demselben Muster, etwa einen Hautarzt, sind diese Sc
 1. **Dienst anlegen:** ein Modul nach dem Vorbild von `dentist-agent-service`. Die Logik kommt aus `specialist-agent-core`, das Modul selbst enthält vor allem Startklasse, Konfiguration und Datenbankmigrationen.
 2. **Fachgebiet beschreiben:** in der [`application.yml`](../dentist-agent-service/src/main/resources/application.yml) des neuen Dienstes unter `app.specialist`.
 3. **Anbieter bereitstellen:** Sie müssen die MCP-Tools `search_<fachgebiet>_appointments` und `book_<fachgebiet>_appointment` anbieten.
-4. **Adresse eintragen:** in der [`application.yml`](../orchestrator-service/src/main/resources/application.yml) des Orchestrators unter `app.orchestrator.agent-base-urls`.
+4. **Bei der Registry anmelden:** `app.specialist.registry-url` in der `application.yml` des neuen Agenten setzen. Am Orchestrator ändert sich nichts.
 
 Damit das Startskript den neuen Dienst mitstartet, muss er noch in `scripts/demo-stack.sh` stehen.
 

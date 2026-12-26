@@ -1,0 +1,17 @@
+server:
+  port: 9083
+  # Whoever registers gets the messages of the patients: only for agents on this machine
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: agent-registry-service
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

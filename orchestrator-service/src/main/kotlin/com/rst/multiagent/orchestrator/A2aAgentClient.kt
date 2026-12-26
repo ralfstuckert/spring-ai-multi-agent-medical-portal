@@ -37,14 +37,14 @@ interface A2aAgentClient {
 
 @Component
 class HttpA2aAgentClient(
-    private val properties: OrchestratorProperties,
+    private val agentRegistry: AgentRegistry,
 ) : A2aAgentClient {
 
     private val clients = ConcurrentHashMap<String, A2aRestClient>()
 
     override fun availableAgents(): List<AgentCard> =
-        properties.agentBaseUrls
-            .mapNotNull(::discoverCard)
+        agentRegistry.allAgents()
+            .onEach(::keepClient)
             .sortedBy { it.name() }
 
     override fun send(agentName: String, conversationId: String, message: String, taskId: String?, ui: Boolean): AgentTaskReply {
@@ -71,8 +71,7 @@ class HttpA2aAgentClient(
         surface = A2aProtocol.readSurface(task),
     )
 
-    private fun discoverCard(baseUrl: String): AgentCard? {
-        val card = runCatching { A2aRestClient.discover(baseUrl) }.getOrNull() ?: return null
+    private fun keepClient(card: AgentCard) {
         // A changed card, after an agent restarted elsewhere, replaces the client
         clients.compute(card.name()) { _, current ->
             if (current?.agentCard == card) {
@@ -82,7 +81,6 @@ class HttpA2aAgentClient(
                 A2aRestClient(card)
             }
         }
-        return card
     }
 
     @PreDestroy

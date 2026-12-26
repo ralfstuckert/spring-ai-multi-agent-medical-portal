@@ -19,6 +19,7 @@
 
     <modules>
         <module>shared-kernel</module>
+        <module>agent-registry-service</module>
         <module>specialist-agent-core</module>
         <module>a2ui-mcp-app</module>
         <module>orchestrator-service</module>

@@ -7,7 +7,9 @@ import com.rst.multiagent.shared.ConversationSnapshot
 import com.rst.multiagent.shared.ConversationStatus
 import com.rst.multiagent.shared.WorkflowPhase
 import com.rst.multiagent.shared.WorkflowState
+import org.a2aproject.sdk.spec.AgentCapabilities
 import org.a2aproject.sdk.spec.AgentCard
+import org.a2aproject.sdk.spec.AgentInterface
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -216,7 +218,12 @@ class ConversationConflictTest {
     private class FakeAgent : Interruptible(), A2aAgentClient {
         val calls = mutableListOf<String>()
 
-        override fun availableAgents(): List<AgentCard> = emptyList()
+        override fun availableAgents(): List<AgentCard> = listOf(
+            AgentCard.builder().name("dentist").description("Dental care").version("1")
+                .capabilities(AgentCapabilities.builder().build())
+                .defaultInputModes(listOf("text/plain")).defaultOutputModes(listOf("text/plain")).skills(emptyList())
+                .supportedInterfaces(listOf(AgentInterface("HTTP+JSON", "http://dentist.test/", null, "1.0"))).build(),
+        )
 
         override fun send(agentName: String, conversationId: String, message: String, taskId: String?, ui: Boolean) = answer(message)
 

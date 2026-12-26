@@ -47,9 +47,7 @@ management:
 
 app:
   orchestrator:
-    agent-base-urls:
-      - http://localhost:9081
-      - http://localhost:9082
+    registry-url: http://localhost:9083
     mcp-allowed-origin-patterns:
       - https://chatgpt.com
       - https://*.chatgpt.com

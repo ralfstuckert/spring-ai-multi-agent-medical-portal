@@ -7,11 +7,12 @@ Der ganze Stack des Portals lässt sich lokal mit einem Befehl starten, abfragen
 ## Requirements
 
 ### Requirement: Stack mit einem Befehl starten
-Das Startskript SHALL mit `start` die ausführbaren JARs bauen und danach Postgres, die vier Provider-Mocks, beide Fachagenten und den Orchestrator starten. Es SHALL erst zurückkehren, wenn alle Dienste bereit sind, und dann die Adressen für MCP und REST nennen. Mit `--skip-build` SHALL es die vorhandenen JARs verwenden.
+Das Startskript SHALL mit `start` die ausführbaren JARs bauen und danach Postgres, die Registry, die vier Provider-Mocks, beide Fachagenten und den Orchestrator starten. Es SHALL erst zurückkehren, wenn alle Dienste bereit sind, und dann die Adressen für MCP und REST nennen. Mit `--skip-build` SHALL es die vorhandenen JARs verwenden.
 
 #### Scenario: Start aus sauberem Zustand
 - **WHEN** kein Dienst des Stacks läuft und `start` aufgerufen wird
-- **THEN** laufen danach alle sieben Dienste und Postgres
+- **THEN** laufen danach alle acht Dienste und Postgres
+- **AND** beide Fachagenten stehen im Verzeichnis der Registry
 - **AND** das Skript nennt `http://localhost:9080/mcp` als MCP-Endpunkt
 
 #### Scenario: Start ohne Build
@@ -19,7 +20,7 @@ Das Startskript SHALL mit `start` die ausführbaren JARs bauen und danach Postgr
 - **THEN** startet der Stack ohne Maven-Lauf
 
 ### Requirement: Start nur bei freien Voraussetzungen
-Das Startskript MUST den Start ablehnen, bevor es baut oder einen Dienst startet, wenn der gewählte Anbieter des Sprachmodells unbekannt ist, dessen API-Key fehlt oder einer der Ports 9080, 9081, 9082 oder 9093 bis 9096 belegt ist. Die Meldung MUST die Ursache nennen.
+Das Startskript MUST den Start ablehnen, bevor es baut oder einen Dienst startet, wenn der gewählte Anbieter des Sprachmodells unbekannt ist, dessen API-Key fehlt oder einer der Ports 9080 bis 9083 oder 9093 bis 9096 belegt ist. Die Meldung MUST die Ursache nennen.
 
 #### Scenario: Port belegt
 - **WHEN** ein anderer Prozess auf Port 9081 lauscht und `start` aufgerufen wird
@@ -49,7 +50,7 @@ Das Startskript SHALL mit `stop` genau die Dienst-Prozesse beenden, die es mit `
 
 #### Scenario: Stoppen nach dem Start
 - **WHEN** der Stack mit `start` läuft und `stop` aufgerufen wird
-- **THEN** lauscht danach keiner der sieben Dienste mehr auf seinem Port
+- **THEN** lauscht danach keiner der acht Dienste mehr auf seinem Port
 
 #### Scenario: Postgres lief schon vorher
 - **WHEN** Postgres vor `start` schon lief und danach `stop` aufgerufen wird
@@ -65,3 +66,20 @@ Das Startskript SHALL mit `status` für jeden Dienst anzeigen, ob er läuft und 
 #### Scenario: Ein Dienst ist ausgefallen
 - **WHEN** der Stack läuft, der Dentist-Agent aber beendet wurde, und `status` aufgerufen wird
 - **THEN** zeigt das Skript den Dentist-Agenten als nicht laufend und alle anderen als bereit
+
+### Requirement: Einzelnen Dienst steuern
+Das Startskript SHALL mit `start <dienst>` und `stop <dienst>` einen einzelnen Dienst starten oder stoppen, ohne die anderen zu berühren. `start <dienst>` SHALL erst zurückkehren, wenn der Dienst bereit ist, bei einem Fachagenten also auch angemeldet.
+
+#### Scenario: Fachagent kommt dazu
+- **GIVEN** der Stack läuft und der Augenarzt-Agent wurde mit `stop ophthalmologist-agent` gestoppt
+- **WHEN** `start ophthalmologist-agent` aufgerufen wird
+- **THEN** steht der Augenarzt-Agent danach im Verzeichnis der Registry
+- **AND** alle anderen Dienste laufen ohne Neustart weiter
+
+#### Scenario: Unbekannter Dienst
+- **WHEN** `start` oder `stop` mit einem unbekannten Namen aufgerufen wird
+- **THEN** ändert das Skript nichts und nennt die möglichen Namen
+
+#### Scenario: Dienst läuft schon
+- **WHEN** `start` für einen Dienst aufgerufen wird, der schon läuft
+- **THEN** startet das Skript ihn nicht noch einmal und meldet das

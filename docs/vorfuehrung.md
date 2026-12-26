@@ -1,6 +1,6 @@
 # Die Demo vorführen
 
-Diese Anleitung führt durch eine Vorführung in Claude Desktop. Ein Patient bucht im Chat erst einen Zahnarzttermin per Klick und sucht dann einen Augenarzttermin. Der Durchlauf dauert nur wenige Minuten. Was dabei technisch passiert, erklärt [A2A und A2UI](a2a-und-a2ui.md).
+Diese Anleitung führt durch eine Vorführung in Claude Desktop. Ein Patient bucht im Chat erst einen Zahnarzttermin per Klick und sucht dann einen Augenarzttermin. Der Augenarzt-Agent kommt dabei erst während des Chats dazu. Der Durchlauf dauert nur wenige Minuten. Was dabei technisch passiert, erklärt [A2A und A2UI](a2a-und-a2ui.md).
 
 ## Einmalig einrichten
 
@@ -44,8 +44,16 @@ Claude Desktop startet MCP-Server als lokale Programme, das Portal ist aber übe
    bash scripts/demo-stack.sh status
    ```
 
-3. **Erst jetzt** Claude Desktop starten. Lief es schon, ganz beenden und neu starten. Unter Einstellungen → Entwickler sollte `medical-portal` als „running“ erscheinen.
-4. Einen neuen Chat öffnen und die Seitenleiste einklappen, damit das Publikum keine anderen Chats sieht.
+3. Den Augenarzt-Agenten wieder stoppen, er kommt erst während der Vorführung dazu:
+
+   ```bash
+   bash scripts/demo-stack.sh stop ophthalmologist-agent
+   ```
+
+   Kürzer geht es ohne diesen Schritt, siehe [Ein Agent kommt dazu](#4-ein-agent-kommt-dazu).
+4. **Erst jetzt** Claude Desktop starten. Lief es schon, ganz beenden und neu starten. Unter Einstellungen → Entwickler sollte `medical-portal` als „running“ erscheinen.
+5. Ein Terminal bereithalten, in dem der API-Key und, falls gewählt, `MEDICAL_LLM` gesetzt sind.
+6. Einen neuen Chat öffnen und die Seitenleiste einklappen, damit das Publikum keine anderen Chats sieht.
 
 Am besten einmal ganz durchspielen: Beim ersten Mal fragt Claude Desktop womöglich, ob es die Tools des Portals benutzen darf.
 
@@ -83,17 +91,31 @@ Wer mag, wechselt unter „Andere Zeiten“ die Uhrzeit oder geht mit „Andere 
 
 **Zum Mitmachen:** Der QR-Code enthält den Termin selbst. Wer ihn mit der Handykamera scannt, kann ihn in den Kalender übernehmen, ohne Verbindung zum Portal. Praxis und Adresse sind erfunden, den Eintrag also danach wieder löschen.
 
-### 4. Fachgebiet wechseln
+### 4. Ein Agent kommt dazu
 
 Im selben Chat schreiben:
 
 > Danke. Ich brauche außerdem einen Augenarzttermin in Berlin, auch morgen.
 
+Das geht gerade nicht, das Portal bietet nur Zahnarzttermine an. Jetzt den Augenarzt-Agenten im Terminal starten und auf „ophthalmologist-agent ist bereit.“ warten:
+
+```bash
+bash scripts/demo-stack.sh start ophthalmologist-agent
+```
+
+Dann noch einmal fragen:
+
+> Bitte frag das Portal noch einmal nach einem Augenarzttermin morgen in Berlin.
+
 <a href="images/claude-desktop-zwei-fachgebiete.png"><img src="images/claude-desktop-zwei-fachgebiete.png" width="520" alt="Augenarzttermine in Violett, darunter nennt Claude die Zahnarztbuchung"></a>
 
-**Dazu sagen:** Jetzt antwortet ein anderer Agent, mit eigenem Icon und eigener Farbe. Am Portal musste dafür niemand etwas anpassen. Außerdem weiß Claude von der Zahnarztbuchung, obwohl sie per Klick zustande kam: Die Ansicht hat Claude den neuen Stand gemeldet.
+**Dazu sagen:** Der Agent hat sich beim Start selbst bei der Registry angemeldet, der Orchestrator hat ihn dort gefunden. Am Portal wurde nichts geändert und nichts neu gestartet. Wer gerade angemeldet ist, zeigt <http://localhost:9083/.well-known/ai-catalog.json> im Browser. Produktiv käme davor eine Freigabe, denn ein angemeldeter Agent bekommt Nachrichten von Patienten. Mehr dazu unter [So wäre es produktiv](a2a-und-a2ui.md#so-wäre-es-produktiv).
+
+Der neue Agent bringt sein eigenes Icon und seine eigene Farbe mit. Außerdem weiß Claude von der Zahnarztbuchung, obwohl sie per Klick zustande kam: Die Ansicht hat Claude den neuen Stand gemeldet.
 
 Claude formuliert jedes Mal etwas anders. Ob es die Buchung von sich aus erwähnt, ist daher nicht sicher. Sonst einfach fragen: „Welchen Termin habe ich schon?“
+
+**Kürzere Fassung:** Läuft der Augenarzt-Agent von Anfang an, erscheinen seine Termine gleich nach der ersten Frage. Die Registry lässt sich dann nur im Browser zeigen.
 
 ### 5. Aufräumen
 
@@ -119,6 +141,7 @@ Die Daten in der Datenbank bleiben erhalten.
 | Nach einem Neustart des Stacks scheitern die Aufrufe | Auch Claude Desktop neu starten und einen neuen Chat beginnen. |
 | Die Ansicht fehlt | Sie ist manchmal eingeklappt, ein Klick darauf öffnet sie. Fehlt sie ganz, hilft ein neuer Chat. |
 | „Ich konnte deine Nachricht gerade nicht auswerten“ | Der Fachagent erreicht sein Sprachmodell nicht. API-Key des gewählten Anbieters und Internetverbindung prüfen, dann die Nachricht noch einmal schicken. |
+| Das Portal bietet Zahnarzt- oder Augenarzttermine nicht an | Der Agent ist nicht angemeldet. `status` zeigt ihn dann als „startet“ oder „gestoppt“. Mit `start dentist-agent` oder `start ophthalmologist-agent` starten. |
 | `start` bricht sofort ab | Die Meldung nennt den Grund, etwa einen fehlenden API-Key oder einen belegten Port. |
 
 Die Logs der Dienste liegen in `.demo/`, das Log der Verbindung auf dem Mac unter `~/Library/Logs/Claude/mcp-server-medical-portal.log`.
